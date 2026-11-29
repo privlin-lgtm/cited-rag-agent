@@ -44,7 +44,7 @@ export const scoreRanks = (ranks: (number | null)[]) => {
   };
 };
 
-export const isExactCode = (question: string) => /§|\b\d{3,4}\.\d+|\b(?:Article|Section|Annex|Recital)\s+\d+/i.test(question);
+export const isExactCode = (question: string) => /§|(?<![$€£\d.,])\b1\d{3}\.\d+|\b(?:Article|Section|Annex|Recital)\s+\d+/i.test(question);
 
 export const rrf = <T extends { id: string }>(lists: T[][], k = 60) => {
   const fused = new Map<string, { item: T; score: number }>();

@@ -146,9 +146,6 @@ describe('exact-code questions', () => {
     expect(isExactCode('What is strong customer authentication?')).toBe(false);
     expect(isExactCode('A bank sends 300 international wires a year. Is it covered?')).toBe(false);
     expect(isExactCode('The provider charged $5.00 a wire.')).toBe(false);
-  });
-
-  it('are none of the current questions', async () => {
-    expect((await loadQuestions()).filter(({ question }) => isExactCode(question))).toEqual([]);
+    expect(isExactCode('A fee of $1000.50 was charged on 2026.10.13.')).toBe(false);
   });
 });

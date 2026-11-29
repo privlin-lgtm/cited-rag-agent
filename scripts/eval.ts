@@ -74,9 +74,9 @@ export const runEval = async (
   );
   const rows: EvalRow[] = [];
   for (const [i, { id, question, expected }] of questions.entries()) {
-    const semantic = await semanticSearch(db, embeddings[i], { k: DEPTH, documentIds });
-    const keyword = await keywordSearch(db, orQuery(question), { k: DEPTH, documentIds });
-    const ranked: Record<Mode, Hit[]> = { semantic, keyword, rrf: rrf([semantic, keyword], RRF_K) };
+    const semantic = await semanticSearch(db, embeddings[i], { k: K, documentIds });
+    const candidates = [await semanticSearch(db, embeddings[i], { k: DEPTH, documentIds }), await keywordSearch(db, orQuery(question), { k: DEPTH, documentIds })];
+    const ranked: Record<Mode, Hit[]> = { semantic, keyword: candidates[1], rrf: rrf(candidates, RRF_K) };
     const modes = Object.fromEntries(
       MODES.map((mode) => {
         const hits = ranked[mode].slice(0, K);
@@ -125,7 +125,7 @@ export const consoleText = (report: EvalReport, { text }: { text: string }) =>
     report.exactCode ? [exactTitle(report), pad(header), ...metricRows(report.exactCode).map(pad)].join('\n') : 'Exact-code questions: none in this set',
     '',
     `Voyage tokens  ${report.tokens}`,
-    `Candidates: top ${DEPTH} from each search, fused with RRF k=${RRF_K}; ranks scored over the top ${K}. The threshold applies to semantic.`,
+    `Semantic as the app runs it (k=${K}); keyword and RRF from the top ${DEPTH} of each search, RRF k=${RRF_K}; ranks scored over the top ${K}. The threshold applies to semantic.`,
     text,
   ].join('\n');
 
@@ -139,7 +139,7 @@ export const markdown = (report: EvalReport, { text }: { text: string }) =>
     '',
     ...(report.exactCode ? [`#### ${exactTitle(report)}`, '', ...table(metricRows(report.exactCode))] : ['Exact-code questions: none in this set']),
     '',
-    `Voyage tokens: ${report.tokens}. Candidates: top ${DEPTH} from each search, fused with RRF k=${RRF_K}; ranks scored over the top ${K}. The threshold applies to semantic.`,
+    `Voyage tokens: ${report.tokens}. Semantic as the app runs it (k=${K}); keyword and RRF from the top ${DEPTH} of each search, RRF k=${RRF_K}; ranks scored over the top ${K}. The threshold applies to semantic.`,
     '',
     text,
     '',
