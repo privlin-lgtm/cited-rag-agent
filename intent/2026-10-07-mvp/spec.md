@@ -10,6 +10,7 @@ Revised 2026-11-02 after the final walk on production: feature 10's server log (
 Revised 2026-11-19 with the answer prompt rules (PR #68): feature 8 (no answer in the documents, more than one jurisdiction).
 Revised 2026-11-22 after the promotion reviews (#75): the Stack's database line no longer claims an untested login mechanism.
 Revised 2026-11-29 with the eval gold set (`fix/evals-gold-set`): feature 11 (43 questions, doc recall@5, the not-found rule, the hand-check fixture).
+Revised 2026-11-29 with the eval modes (`fix/eval-hybrid-rrf`): feature 11 (keyword search and RRF k=60 scored beside semantic, the exact-code table; the thresholds stay on semantic).
 
 ## Stack
 - **App:** Next.js 16.4.5 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
