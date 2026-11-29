@@ -112,5 +112,203 @@
     "id": "mojaloop-unilateral-timeout",
     "question": "Can the sending bank cancel a Mojaloop transfer on its own if the other side is slow to respond?",
     "expected": [{ "filename": "mojaloop/transfers-bounded-context.md", "locator": "§ Transfers BC › Concluding Comments" }]
+  },
+  {
+    "id": "code-1005-33-b-error-deadline",
+    "question": "Under § 1005.33(b)(1)(i), how long after the disclosed date of availability does a sender have to give notice of an error?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 255–273" },
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 273–281" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 10" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 40" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 51" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 52" }
+    ]
+  },
+  {
+    "id": "code-1005-33-c-investigation",
+    "question": "How long does § 1005.33(c)(1) give a remittance transfer provider to investigate a notice of error?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 273–281" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 40" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 52" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 74" }
+    ]
+  },
+  {
+    "id": "code-1005-34-b-refund",
+    "question": "Under 12 CFR 1005.34(b), how quickly must a provider refund a remittance transfer that the sender cancelled?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 327–343" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 38" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 19" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 58" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 78" }
+    ]
+  },
+  {
+    "id": "code-1005-36-c-scheduled-cancel",
+    "question": "What does § 1005.36(c) require for cancelling a remittance transfer that was scheduled in advance?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 375–387" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 60" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 81" }
+    ]
+  },
+  {
+    "id": "code-1005-31-c-font-size",
+    "question": "What minimum font size does § 1005.31(c)(3) set for written remittance disclosures?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 121–125" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 39" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 67" }
+    ]
+  },
+  {
+    "id": "code-1005-33-g-records",
+    "question": "What must the policies under 12 CFR 1005.33(g)(2) keep about error investigations?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 311–317" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 38" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 39" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 57" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 74" }
+    ]
+  },
+  {
+    "id": "code-1005-30-f-safe-harbor",
+    "question": "How many remittance transfers a year can a person provide and still fall inside the § 1005.30(f)(2) safe harbor?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 21–33" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 8" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 15" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 16" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 3" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 32" }
+    ]
+  },
+  {
+    "id": "code-psd2-article-97-remote",
+    "question": "What extra does Article 97(2) of PSD2 require of strong customer authentication for electronic remote payments?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }]
+  },
+  {
+    "id": "code-psd2-article-71-notify",
+    "question": "Under Article 71 of PSD2, how long does a payment service user have to report an unauthorised payment transaction?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 61" }]
+  },
+  {
+    "id": "code-psd2-article-101-complaints",
+    "question": "How long does Article 101 of PSD2 give a payment service provider to reply to a complaint?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 74" }]
+  },
+  {
+    "id": "code-psd2-article-83-credit",
+    "question": "By when does Article 83 of PSD2 require the amount of a payment to reach the payee's payment service provider?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 66" }]
+  },
+  {
+    "id": "table-prepaid-card-abroad",
+    "question": "A consumer buys a prepaid card in the U.S. and the provider mails it straight to someone abroad. Is that a remittance transfer?",
+    "expected": [{ "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 14" }]
+  },
+  {
+    "id": "table-business-sender",
+    "question": "A business sends cash at a money transmitter in Colorado to a consumer in France. Is that a remittance transfer?",
+    "expected": [{ "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 14" }]
+  },
+  {
+    "id": "table-credit-union-fees",
+    "question": "A credit union passes a corporate credit union's $10 wire charge on to the sender and adds its own $25 fee. What does it disclose as transfer fees?",
+    "expected": [{ "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 23" }]
+  },
+  {
+    "id": "table-agent-fee",
+    "question": "A money transmitter's agent charges senders $5 for each transfer. What kind of fee is that under the remittance rule?",
+    "expected": [{ "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 23" }]
+  },
+  {
+    "id": "psd2-unauthorised-refund",
+    "question": "How quickly does my bank have to give back money taken by a payment I never authorised?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 62" }]
+  },
+  {
+    "id": "mojaloop-settlement-window",
+    "question": "What states can a Mojaloop settlement window be in?",
+    "expected": [{ "filename": "mojaloop/settlement-basic-concepts.md", "locator": "§ Basic concepts › Settlement window" }]
+  },
+  {
+    "id": "mojaloop-settlement-models",
+    "question": "Which ways of settling between participants does Mojaloop support?",
+    "expected": [{ "filename": "mojaloop/settlement-basic-concepts.md", "locator": "§ Basic concepts › Settlement model" }]
+  },
+  {
+    "id": "mojaloop-duplicate-transfer",
+    "question": "What does Mojaloop do when the same transfer request is sent twice?",
+    "expected": [
+      { "filename": "mojaloop/transfers-bounded-context.md", "locator": "§ Transfers BC › Use Cases › Perform Transfer - Duplicate POST (Ignore)" },
+      { "filename": "mojaloop/transfers-bounded-context.md", "locator": "§ Transfers BC › Use Cases › Perform Transfer - Duplicate POST (Resend)" },
+      { "filename": "mojaloop/transfers-bounded-context.md", "locator": "§ Transfers BC › Non-Happy Path Use Case Variations › Perform Transfer - Duplicate POST (None Matching)" }
+    ]
+  },
+  {
+    "id": "near-psd3-sca",
+    "question": "What does PSD3 change about strong customer authentication?",
+    "notCovered": "near-miss",
+    "expected": []
+  },
+  {
+    "id": "near-uk-fca-sca",
+    "question": "What are the UK Financial Conduct Authority's rules on strong customer authentication?",
+    "notCovered": "near-miss",
+    "expected": []
+  },
+  {
+    "id": "near-mojaloop-fx",
+    "question": "How does Mojaloop get a quote from a foreign exchange provider for a cross-currency transfer?",
+    "notCovered": "near-miss",
+    "expected": []
+  },
+  {
+    "id": "near-1005-11-debit-card",
+    "question": "Under 12 CFR 1005.11, how many days does a consumer have to report an error on a domestic debit card purchase?",
+    "notCovered": "near-miss",
+    "expected": []
+  },
+  {
+    "id": "near-safe-harbor-countries",
+    "question": "Which countries are on the CFPB's safe harbor list for estimating remittance disclosures?",
+    "notCovered": "near-miss",
+    "expected": []
+  },
+  {
+    "id": "out-capital-australia",
+    "question": "What is the capital of Australia?",
+    "notCovered": "out-of-corpus",
+    "expected": []
+  },
+  {
+    "id": "out-world-cup-2018",
+    "question": "Who won the 2018 FIFA World Cup?",
+    "notCovered": "out-of-corpus",
+    "expected": []
+  },
+  {
+    "id": "out-sourdough",
+    "question": "How do I keep a sourdough starter alive?",
+    "notCovered": "out-of-corpus",
+    "expected": []
+  },
+  {
+    "id": "out-vitamin-d",
+    "question": "How much vitamin D should an adult take each day?",
+    "notCovered": "out-of-corpus",
+    "expected": []
+  },
+  {
+    "id": "out-fed-funds-rate",
+    "question": "What is the current federal funds rate?",
+    "notCovered": "out-of-corpus",
+    "expected": []
   }
 ]

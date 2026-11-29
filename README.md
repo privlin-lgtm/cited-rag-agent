@@ -96,9 +96,11 @@ The Python prototype this repo started as is kept at the tag `python-prototype`.
 
 ## Retrieval evals
 
-`npm run eval` scores semantic search on 14 questions in [evals/questions.json](evals/questions.json). Each question lists every file and page or heading whose text answers it, written after reading the ingested documents. A question is a hit at k when one of the top k passages is one of those. Two of the questions are answered only by a table in the CFPB guide, and several use plain words that the answering passage does not.
+`npm run eval` scores semantic search on 43 questions in [evals/questions.json](evals/questions.json). Each answerable question lists every file and page or heading whose text answers it, written after reading the ingested documents. A question is a hit at k when one of the top k passages is one of those. Six questions are answered only by a table in the CFPB guide, eleven name a CFR section or a PSD2 article, and several use plain words that the answering passage does not. Ten questions are not covered by the documents: five near misses and five off-topic questions. They pass when the top passage scores below a cutoff. The eval also reports doc recall@5, the share of a question's expected files found in its top 5 passages.
 
-First honest run, on the Sandbox corpus, 13 Oct 2026:
+[evals/ground-truth.json](evals/ground-truth.json) is a separate sample for hand-checking: corpus quotes copied by a script at their pages, and words the corpus lacks for each question it does not cover.
+
+First honest run, on the Sandbox corpus, 13 Oct 2026, on the first 14 questions:
 
 | hit@1 | hit@3 | hit@5 | MRR (top 10) |
 |---|---|---|---|
