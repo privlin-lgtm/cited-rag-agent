@@ -1,16 +1,26 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 
+const pairSchema = z.object({ filename: z.string().min(1), locator: z.string().min(1) });
+
 export const questionsSchema = z.array(
-  z.object({
-    id: z.string().regex(/^[a-z0-9-]+$/),
-    question: z.string().min(1),
-    expected: z.array(z.object({ filename: z.string().min(1), locator: z.string().min(1) })).min(1),
-  }),
+  z.union([
+    z.strictObject({
+      id: z.string().regex(/^[a-z0-9-]+$/),
+      question: z.string().min(1),
+      expected: z.array(pairSchema).min(1),
+    }),
+    z.strictObject({
+      id: z.string().regex(/^[a-z0-9-]+$/),
+      question: z.string().min(1),
+      notCovered: z.enum(['near-miss', 'out-of-corpus']),
+      expected: z.array(pairSchema).length(0),
+    }),
+  ]),
 );
 
 export type Question = z.infer<typeof questionsSchema>[number];
-export type Pair = Question['expected'][number];
+export type Pair = z.infer<typeof pairSchema>;
 
 export const loadQuestions = async () =>
   questionsSchema.parse(JSON.parse(await readFile(new URL('../evals/questions.json', import.meta.url), 'utf8')));
@@ -32,6 +42,14 @@ export const firstMatchRank = (found: Pair[], expected: Pair[]) => {
   const index = found.findIndex((hit) => expected.some((pair) => pairMatches(hit, pair)));
   return index < 0 ? null : index + 1;
 };
+
+export const docRecall = (found: Pair[], expected: Pair[], n = 5) => {
+  const wanted = new Set(expected.map(({ filename }) => filename));
+  const seen = new Set(found.slice(0, n).map(({ filename }) => filename));
+  return [...wanted].filter((filename) => seen.has(filename)).length / wanted.size;
+};
+
+export const notFoundPasses = (topScore: number | null, cutoff: number) => topScore === null || topScore < cutoff;
 
 export const scoreRanks = (ranks: (number | null)[]) => {
   const within = (k: number) => ranks.filter((rank) => rank !== null && rank <= k).length;
@@ -55,10 +73,4 @@ export const rrf = <T extends { id: string }>(lists: T[][], k = 60) => {
       fused.set(item.id, entry);
     }
   return [...fused.values()].sort((a, b) => b.score - a.score).map(({ item, score }) => ({ ...item, score }));
-};
-
-export const docRecall = (found: Pair[], expected: Pair[], n = 5) => {
-  const wanted = new Set(expected.map(({ filename }) => filename));
-  const seen = new Set(found.slice(0, n).map(({ filename }) => filename));
-  return [...wanted].filter((filename) => seen.has(filename)).length / wanted.size;
 };

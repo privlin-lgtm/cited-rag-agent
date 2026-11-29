@@ -1,0 +1,243 @@
+{
+  "about": "Hand-check fixture for Paul. Each quote was copied by a script from the corpus file's extracted text at the named locator; none of it comes from a model answer. To check an item, open the source at the locator, confirm the quote is there and that it answers the question, then set checked to true. A not-covered item passes the check when the documents do not answer its question; absentTerms are words the tests confirm appear nowhere in the corpus. Edit this file by hand only, and never paste app output into it.",
+  "items": [
+    {
+      "id": "cancel-window",
+      "question": "How long does a sender have to cancel a remittance transfer?",
+      "filename": "cfpb_remittance-transfer-examination-procedures.pdf",
+      "locator": "p. 58",
+      "quote": "the cancellation and refund requirements if the cancellation request is received no later than 30 minutes after the sender makes payment",
+      "checked": false
+    },
+    {
+      "id": "strong-customer-authentication",
+      "question": "What is strong customer authentication?",
+      "filename": "directive-eu-2015-2366-psd2.pdf",
+      "locator": "p. 25",
+      "quote": "‘strong customer authentication’ means an authentication based on the use of two or more elements categorised as knowledge (something only the user knows)",
+      "checked": false
+    },
+    {
+      "id": "table-small-sender-domestic",
+      "question": "A bank sends 300 international wires and 300 domestic wires for consumers each year. Is it small enough to be left out of the remittance transfer rule?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 17",
+      "quote": "Bank sent 300 international consumer wire transfers and 300 domestic consumer wire transfers in 2020 and 2021 Yes- For 2021 and at least the first 500 remittance transfers in 2022 - Domestic transfers are not covered by the Rule*",
+      "checked": false
+    },
+    {
+      "id": "table-correspondent-fee",
+      "question": "A bank sends international wires through a correspondent bank that charges $5 a wire, and the bank pays that $5 itself instead of passing it on. Does the customer have to be shown that fee?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 24",
+      "quote": "Not a third-party fee because the $5 fee does not affect the total amount the designated recipient will receive.",
+      "checked": false
+    },
+    {
+      "id": "agent-mistakes",
+      "question": "Is a money transfer company responsible when one of its agents breaks the rules?",
+      "filename": "regulation-e-subpart-b.txt",
+      "locator": "lines 343–355",
+      "quote": "A remittance transfer provider is liable for any violation of this subpart by an agent when such agent acts for the provider.",
+      "checked": false
+    },
+    {
+      "id": "stolen-card-losses",
+      "question": "If someone steals my card and spends money before I report it, how much can I be made to pay?",
+      "filename": "directive-eu-2015-2366-psd2.pdf",
+      "locator": "p. 62",
+      "quote": "the payer may be obliged to bear the losses relating to any unauthorised payment transactions, up to a maximum of EUR 50",
+      "checked": false
+    },
+    {
+      "id": "records-retention",
+      "question": "How long does a company that sends money abroad have to keep its paperwork on customer complaints about a transfer?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 44",
+      "quote": "remittance transfer providers must retain documentation, including documentation related to error investigations, for a period of not less than two years from the date a notice of error was submitted to the provider or action was required to be taken by the provider.",
+      "checked": false
+    },
+    {
+      "id": "mojaloop-liquidity",
+      "question": "How does Mojaloop make sure a bank can cover the payments it sends?",
+      "filename": "mojaloop/settlement-basic-concepts.md",
+      "locator": "§ Basic concepts › Liquidity management (Net Debit Cap)",
+      "quote": "This is called the Net Debit Cap (NDC). The NDC acts as a limit or a cap placed on a DFSP's funds available for transacting",
+      "checked": false
+    },
+    {
+      "id": "code-1005-33-b-error-deadline",
+      "question": "Under § 1005.33(b)(1)(i), how long after the disclosed date of availability does a sender have to give notice of an error?",
+      "filename": "regulation-e-subpart-b.txt",
+      "locator": "lines 255–273",
+      "quote": "Is received by the remittance transfer provider no later than 180 days after the disclosed date of availability of the remittance transfer",
+      "checked": false
+    },
+    {
+      "id": "code-1005-33-c-investigation",
+      "question": "How long does § 1005.33(c)(1) give a remittance transfer provider to investigate a notice of error?",
+      "filename": "regulation-e-subpart-b.txt",
+      "locator": "lines 273–281",
+      "quote": "A remittance transfer provider shall investigate promptly and determine whether an error occurred within 90 days of receiving a notice of error.",
+      "checked": false
+    },
+    {
+      "id": "code-1005-34-b-refund",
+      "question": "Under 12 CFR 1005.34(b), how quickly must a provider refund a remittance transfer that the sender cancelled?",
+      "filename": "regulation-e-subpart-b.txt",
+      "locator": "lines 327–343",
+      "quote": "A remittance transfer provider shall refund, at no additional cost to the sender, the total amount of funds provided by the sender in connection with a remittance transfer, including any fees and, to the extent not prohibited by law, taxes imposed in connection with the remittance transfer, within three business days of receiving a sender's request to cancel the remittance transfer.",
+      "checked": false
+    },
+    {
+      "id": "code-1005-31-c-font-size",
+      "question": "What minimum font size does § 1005.31(c)(3) set for written remittance disclosures?",
+      "filename": "regulation-e-subpart-b.txt",
+      "locator": "lines 121–125",
+      "quote": "must be in a minimum eight-point font",
+      "checked": false
+    },
+    {
+      "id": "code-psd2-article-71-notify",
+      "question": "Under Article 71 of PSD2, how long does a payment service user have to report an unauthorised payment transaction?",
+      "filename": "directive-eu-2015-2366-psd2.pdf",
+      "locator": "p. 61",
+      "quote": "only if the payment service user notifies the payment service provider without undue delay on becoming aware of any such transaction giving rise to a claim, including that under Article 89, and no later than 13 months after the debit date.",
+      "checked": false
+    },
+    {
+      "id": "code-psd2-article-101-complaints",
+      "question": "How long does Article 101 of PSD2 give a payment service provider to reply to a complaint?",
+      "filename": "directive-eu-2015-2366-psd2.pdf",
+      "locator": "p. 74",
+      "quote": "Such a reply shall address all points raised, within an adequate timeframe and at the latest within 15 business days of receipt of the complaint.",
+      "checked": false
+    },
+    {
+      "id": "table-prepaid-card-abroad",
+      "question": "A consumer buys a prepaid card in the U.S. and the provider mails it straight to someone abroad. Is that a remittance transfer?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 14",
+      "quote": "Consumer buys a prepaid card in the U.S., and the provider mails the prepaid card directly to a Yes recipient abroad",
+      "checked": false
+    },
+    {
+      "id": "table-credit-union-fees",
+      "question": "A credit union passes a corporate credit union's $10 wire charge on to the sender and adds its own $25 fee. What does it disclose as transfer fees?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 23",
+      "quote": "Both fees are fees imposed by the remittance transfer provider. (Provider discloses $35 fee as “Transfer Fees.”)",
+      "checked": false
+    },
+    {
+      "id": "mojaloop-duplicate-transfer",
+      "question": "What does Mojaloop do when the same transfer request is sent twice?",
+      "filename": "mojaloop/transfers-bounded-context.md",
+      "locator": "§ Transfers BC › Use Cases › Perform Transfer - Duplicate POST (Ignore)",
+      "quote": "The workflow provided by this UC enables the BC to effect a method through which to ignore a Duplicate Transfer request.",
+      "checked": false
+    },
+    {
+      "id": "psd2-unauthorised-refund",
+      "question": "How quickly does my bank have to give back money taken by a payment I never authorised?",
+      "filename": "directive-eu-2015-2366-psd2.pdf",
+      "locator": "p. 62",
+      "quote": "the payer’s payment service provider refunds the payer the amount of the unauthorised payment transaction immediately, and in any event no later than by the end of the following business day",
+      "checked": false
+    },
+    {
+      "id": "near-psd3-sca",
+      "question": "What does PSD3 change about strong customer authentication?",
+      "notCovered": "near-miss",
+      "absentTerms": [
+        "PSD3"
+      ],
+      "checked": false
+    },
+    {
+      "id": "near-uk-fca-sca",
+      "question": "What are the UK Financial Conduct Authority's rules on strong customer authentication?",
+      "notCovered": "near-miss",
+      "absentTerms": [
+        "Financial Conduct Authority"
+      ],
+      "checked": false
+    },
+    {
+      "id": "near-mojaloop-fx",
+      "question": "How does Mojaloop get a quote from a foreign exchange provider for a cross-currency transfer?",
+      "notCovered": "near-miss",
+      "absentTerms": [
+        "fxQuote",
+        "foreign exchange provider"
+      ],
+      "checked": false
+    },
+    {
+      "id": "near-1005-11-debit-card",
+      "question": "Under 12 CFR 1005.11, how many days does a consumer have to report an error on a domestic debit card purchase?",
+      "notCovered": "near-miss",
+      "absentTerms": [
+        "1005.11(b)"
+      ],
+      "checked": false
+    },
+    {
+      "id": "near-safe-harbor-countries",
+      "question": "Which countries are on the CFPB's safe harbor list for estimating remittance disclosures?",
+      "notCovered": "near-miss",
+      "absentTerms": [
+        "Aruba",
+        "Ethiopia",
+        "Libya"
+      ],
+      "checked": false
+    },
+    {
+      "id": "out-capital-australia",
+      "question": "What is the capital of Australia?",
+      "notCovered": "out-of-corpus",
+      "absentTerms": [
+        "Australia",
+        "Canberra"
+      ],
+      "checked": false
+    },
+    {
+      "id": "out-world-cup-2018",
+      "question": "Who won the 2018 FIFA World Cup?",
+      "notCovered": "out-of-corpus",
+      "absentTerms": [
+        "World Cup"
+      ],
+      "checked": false
+    },
+    {
+      "id": "out-sourdough",
+      "question": "How do I keep a sourdough starter alive?",
+      "notCovered": "out-of-corpus",
+      "absentTerms": [
+        "sourdough"
+      ],
+      "checked": false
+    },
+    {
+      "id": "out-vitamin-d",
+      "question": "How much vitamin D should an adult take each day?",
+      "notCovered": "out-of-corpus",
+      "absentTerms": [
+        "vitamin"
+      ],
+      "checked": false
+    },
+    {
+      "id": "out-fed-funds-rate",
+      "question": "What is the current federal funds rate?",
+      "notCovered": "out-of-corpus",
+      "absentTerms": [
+        "federal funds"
+      ],
+      "checked": false
+    }
+  ]
+}
