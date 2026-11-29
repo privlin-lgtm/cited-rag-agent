@@ -106,7 +106,15 @@ First honest run, on the Sandbox corpus, 13 Oct 2026, on the first 14 questions:
 |---|---|---|---|
 | 9/14 | 11/14 | 13/14 | 0.750 |
 
-The check fails when hit@5 falls below 12 of 14 ([evals/threshold.json](evals/threshold.json), one question under the first run). [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 178,000 Voyage tokens (178,185 to ingest the corpus and 267 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
+First run of the 43-question set, in the evals workflow on a fresh database, 29 Nov 2026 (33 answerable, 10 not covered):
+
+| hit@1 | hit@3 | hit@5 | MRR (top 10) | doc recall@5 | not found |
+|---|---|---|---|---|---|
+| 28/33 | 30/33 | 32/33 | 0.894 | 0.914 | 6/10 at a top score below 0.460 |
+
+All five off-topic questions pass the not-found rule. Four of the five near misses fail it, because their wording sits close to real passages; a score cutoff alone does not catch them.
+
+The check fails when hit@5 falls below 31 of 33, or the not-found passes below 5 of 10 ([evals/threshold.json](evals/threshold.json), one question under the run above). Before 29 Nov it failed below 12 of 14, one question under the first 14-question run. [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 179,000 Voyage tokens (178,185 to ingest the corpus and 850 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
 
 ## Demo
 
