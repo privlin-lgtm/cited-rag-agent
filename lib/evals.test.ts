@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadManifest, readCorpusFile } from './corpus';
-import { firstMatchRank, loadQuestions, pairMatches, scoreRanks, type Pair, type Question } from './evals';
+import { readFile } from 'node:fs/promises';
+import { docRecall, firstMatchRank, loadQuestions, notFoundPasses, pairMatches, questionsSchema, scoreRanks, type Pair, type Question } from './evals';
 import { chunkParts } from './ingest/chunk';
 import { extract } from './ingest/extract';
 
 const GUIDE = 'cfpb_remittance-transfers_small-entity-compliance-guide.pdf';
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 const pair = (filename: string, locator: string): Pair => ({ filename, locator });
 
 describe('matching rules', () => {
@@ -48,26 +50,81 @@ describe('rank and score arithmetic', () => {
   });
 });
 
+describe('the question schema', () => {
+  const base = { id: 'q', question: 'Why?' };
+
+  it('needs at least one expected pair on an answerable question', () => {
+    expect(questionsSchema.safeParse([{ ...base, expected: [pair('a.pdf', 'p. 1')] }]).success).toBe(true);
+    expect(questionsSchema.safeParse([{ ...base, expected: [] }]).success).toBe(false);
+  });
+
+  it('needs an empty expected list on a not-covered question, and only the two kinds', () => {
+    expect(questionsSchema.safeParse([{ ...base, notCovered: 'near-miss', expected: [] }]).success).toBe(true);
+    expect(questionsSchema.safeParse([{ ...base, notCovered: 'out-of-corpus', expected: [] }]).success).toBe(true);
+    expect(questionsSchema.safeParse([{ ...base, notCovered: 'near-miss', expected: [pair('a.pdf', 'p. 1')] }]).success).toBe(false);
+    expect(questionsSchema.safeParse([{ ...base, notCovered: 'maybe', expected: [] }]).success).toBe(false);
+  });
+
+  it('rejects unknown fields', () => {
+    expect(questionsSchema.safeParse([{ ...base, expected: [pair('a.pdf', 'p. 1')], answer: 'x' }]).success).toBe(false);
+  });
+});
+
+describe('document recall and the not-found rule', () => {
+  it('counts the share of distinct expected documents among the top n hits', () => {
+    const hits = [pair('a.pdf', 'p. 1'), pair('b.md', '§ X'), pair('a.pdf', 'p. 2'), pair('c.txt', 'lines 1–2'), pair('a.pdf', 'p. 3'), pair('d.pdf', 'p. 1')];
+    expect(docRecall(hits, [pair('a.pdf', 'p. 9'), pair('a.pdf', 'p. 8')])).toBe(1);
+    expect(docRecall(hits, [pair('a.pdf', 'p. 9'), pair('d.pdf', 'p. 1')])).toBe(0.5);
+    expect(docRecall(hits, [pair('d.pdf', 'p. 1')], 6)).toBe(1);
+    expect(docRecall(hits, [pair('e.pdf', 'p. 1')])).toBe(0);
+  });
+
+  it('passes a not-covered question when its top score is below the cutoff or nothing came back', () => {
+    expect(notFoundPasses(0.39, 0.4)).toBe(true);
+    expect(notFoundPasses(0.4, 0.4)).toBe(false);
+    expect(notFoundPasses(null, 0.4)).toBe(true);
+  });
+});
+
 describe('the committed question set', () => {
   const kinds = new Map<string, string>();
   const locators = new Map<string, string[]>();
+  const chunks = new Map<string, { locator: string; content: string }[]>();
   let questions: Question[];
 
   beforeAll(async () => {
     questions = await loadQuestions();
     for (const { filename, kind } of (await loadManifest()).documents) {
       kinds.set(filename, kind);
-      locators.set(
+      chunks.set(
         filename,
-        chunkParts((await extract(kind, new Uint8Array(await readCorpusFile(filename)))).parts).map(({ locator }) => locator),
+        chunkParts((await extract(kind, new Uint8Array(await readCorpusFile(filename)))).parts).map(({ locator, content }) => ({ locator, content: flat(content) })),
       );
+      locators.set(filename, chunks.get(filename)!.map(({ locator }) => locator));
     }
   }, 120_000);
 
-  it('holds 12 to 15 questions with unique ids', () => {
-    expect(questions.length).toBeGreaterThanOrEqual(12);
-    expect(questions.length).toBeLessThanOrEqual(15);
+  it('holds 38 to 45 questions with unique ids', () => {
+    expect(questions.length).toBeGreaterThanOrEqual(38);
+    expect(questions.length).toBeLessThanOrEqual(45);
     expect(new Set(questions.map(({ id }) => id)).size).toBe(questions.length);
+  });
+
+  it('keeps the 14 questions the 2026-10-13 threshold was set on', () => {
+    const ids = questions.map(({ id }) => id);
+    for (const id of ['cancel-window', 'strong-customer-authentication', 'mojaloop-transfer-phases', 'table-small-sender-domestic', 'table-correspondent-fee', 'money-never-arrived', 'agent-mistakes', 'stolen-card-losses', 'records-retention', 'wrong-account-number', 'mojaloop-find-bank', 'mojaloop-quote-record', 'mojaloop-liquidity', 'mojaloop-unilateral-timeout'])
+      expect(ids).toContain(id);
+  });
+
+  it('has at least 8 exact-code questions that name a CFR section or a PSD2 article', () => {
+    const code = questions.filter(({ question, expected }) => expected.length && /§ ?\d{4}\.\d+|\b\d{4}\.\d{2}\(|\bArticle \d+/.test(question));
+    expect(code.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('has at least 4 near-miss and 4 out-of-corpus questions', () => {
+    const count = (kind: string) => questions.filter((question) => 'notCovered' in question && question.notCovered === kind).length;
+    expect(count('near-miss')).toBeGreaterThanOrEqual(4);
+    expect(count('out-of-corpus')).toBeGreaterThanOrEqual(4);
   });
 
   it('asks the three M2 questions word for word', () => {
@@ -107,5 +164,53 @@ describe('the committed question set', () => {
           const all = locators.get(entry.filename)!;
           expect(all.filter((locator) => pairMatches({ filename: entry.filename, locator }, entry)).length, entry.locator).toBeLessThan(all.length);
         }
+  });
+
+  describe('the hand-check fixture in evals/ground-truth.json', () => {
+    type Item = { id: string; question: string; checked: boolean; filename?: string; locator?: string; quote?: string; notCovered?: string; absentTerms?: string[] };
+    let items: Item[];
+
+    beforeAll(async () => {
+      items = JSON.parse(await readFile(new URL('../evals/ground-truth.json', import.meta.url), 'utf8')).items;
+    });
+
+    it('names questions from the question set, word for word and with the same kind', () => {
+      const byId = new Map(questions.map((question) => [question.id, question]));
+      for (const item of items) {
+        const question = byId.get(item.id);
+        expect(question, item.id).toBeDefined();
+        expect(item.question).toBe(question!.question);
+        expect(item.notCovered).toBe('notCovered' in question! ? question.notCovered : undefined);
+        expect(typeof item.checked).toBe('boolean');
+      }
+      expect(new Set(items.map(({ id }) => id)).size).toBe(items.length);
+    });
+
+    it('holds at least 15 answerable items and every not-covered question', () => {
+      expect(items.filter(({ quote }) => quote).length).toBeGreaterThanOrEqual(15);
+      const notCovered = questions.filter((question) => 'notCovered' in question).map(({ id }) => id);
+      expect(items.filter(({ notCovered: kind }) => kind).map(({ id }) => id).sort()).toEqual(notCovered.sort());
+    });
+
+    it('points each quote at one of its question\'s expected passages', () => {
+      const byId = new Map(questions.map((question) => [question.id, question]));
+      for (const { id, filename, locator } of items.filter(({ quote }) => quote))
+        expect(byId.get(id)!.expected.some((entry) => pairMatches({ filename: filename!, locator: locator! }, entry)), id).toBe(true);
+    });
+
+    it('finds each quote word for word in the corpus text at its locator', () => {
+      const missing = items
+        .filter(({ quote }) => quote)
+        .filter(({ filename, locator, quote }) => !(chunks.get(filename!) ?? []).some((chunk) => pairMatches({ filename: filename!, locator: chunk.locator }, { filename: filename!, locator: locator! }) && chunk.content.includes(flat(quote!))))
+        .map(({ id }) => id);
+      expect(missing).toEqual([]);
+    });
+
+    it('finds none of a not-covered item\'s absent terms anywhere in the corpus', () => {
+      const all = [...chunks.values()].flat().map(({ content }) => content.toLowerCase());
+      const found = items.flatMap(({ id, absentTerms = [] }) => absentTerms.filter((term) => all.some((content) => content.includes(term.toLowerCase()))).map((term) => `${id}: ${term}`));
+      expect(items.filter(({ notCovered }) => notCovered).every(({ absentTerms }) => absentTerms?.length)).toBe(true);
+      expect(found).toEqual([]);
+    });
   });
 });

@@ -7,7 +7,7 @@ import type { Question } from '../lib/evals';
 import { fakeEmbedder } from '../lib/fake-embedder';
 import { INGEST_VERSION, ingestDocument } from '../lib/ingest';
 import { makePdf } from '../lib/test-pdf';
-import { assertFresh, consoleText, corpusState, loadThreshold, markdown, runEval, verdict, type EvalReport } from './eval';
+import { assertFresh, consoleText, corpusState, loadThreshold, markdown, runEval, thresholdSchema, verdict, type EvalReport, type EvalRow } from './eval';
 import { migrate } from './migrate';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -28,6 +28,7 @@ const question = (id: string, text: string, ...expected: [string, string][]): Qu
   question: text,
   expected: expected.map(([filename, locator]) => ({ filename, locator })),
 });
+const notCovered = (id: string, text: string): Question => ({ id, question: text, notCovered: 'out-of-corpus', expected: [] });
 
 let db: Db;
 
@@ -89,6 +90,37 @@ describe('runEval ranks a question by the matching rule of the document type', (
     expect(report.score).toEqual({ total: 3, hit1: 1, hit3: 2, hit5: 2, mrr: 0.5 });
   });
 
+  it('scores document recall@5 over the answerable questions and leaves not-covered questions out of hit@k and MRR', async () => {
+    const report = await runEval(
+      db,
+      fakeEmbedder,
+      [
+        question('one-doc', words('pb'), ['rules.pdf', 'p. 2']),
+        question('two-docs', words('pb'), ['rules.pdf', 'p. 2'], ['ghost.md', '§ Nowhere']),
+        notCovered('outside', words('zz')),
+      ],
+      documents,
+    );
+    const outside = report.rows.find(({ id }) => id === 'outside')!;
+    expect(outside).toMatchObject({ notCovered: 'out-of-corpus', rank: null, docRecall: null });
+    expect(outside.topScore).toBe(outside.top[0].score);
+    expect(report.rows.map(({ docRecall }) => docRecall)).toEqual([1, 0.5, null]);
+    expect(report.docRecall5).toBe(0.75);
+    expect(report.score).toEqual({ total: 2, hit1: 2, hit3: 2, hit5: 2, mrr: 1 });
+  });
+
+  it('suggests the lowest top score among answerable questions found in the top 5 as the not-found cutoff', async () => {
+    const report = await runEval(
+      db,
+      fakeEmbedder,
+      [question('exact', words('pb'), ['rules.pdf', 'p. 2']), question('mixed', `${words('pb')} pa1`, ['rules.pdf', 'p. 1']), question('miss', words('ma'), ['rules.pdf', 'p. 99'])],
+      documents,
+    );
+    const [exact, mixed] = report.rows;
+    expect(report.suggestedCutoff).toBe(Math.min(exact.topScore!, mixed.topScore!));
+    expect(report.suggestedCutoff).toBeLessThan(1);
+  });
+
   it('embeds all questions in one query call, returns the top 3 hits with scores, and reports the tokens used', async () => {
     const embed = vi.fn(fakeEmbedder);
     const report = await runEval(db, embed, [question('a', words('pa'), ['rules.pdf', 'p. 1']), question('b', words('pb'), ['rules.pdf', 'p. 2'])], documents);
@@ -142,11 +174,13 @@ describe('the stale-data check', () => {
 });
 
 describe('the threshold exit code', () => {
-  const report = (hit5: number, total: number) => ({ rows: [], score: { total, hit1: 0, hit3: 0, hit5, mrr: 0 }, tokens: 0 }) satisfies EvalReport;
+  const report = (hit5: number, total: number, rows: EvalRow[] = [], suggestedCutoff: number | null = null) =>
+    ({ rows, score: { total, hit1: 0, hit3: 0, hit5, mrr: 0 }, docRecall5: 0, suggestedCutoff, tokens: 0 }) satisfies EvalReport;
+  const outside = (id: string, topScore: number | null): EvalRow => ({ id, question: id, notCovered: 'out-of-corpus', rank: null, docRecall: null, topScore, top: [] });
   const threshold = { hitAt5: 11, of: 14, date: '2026-10-13', commit: 'abc1234' };
 
   it('exits 0 and only reports when there is no threshold file', () => {
-    expect(verdict(report(0, 14), null)).toEqual({ code: 0, text: 'No evals/threshold.json: reporting only.' });
+    expect(verdict(report(0, 14), null)).toEqual({ code: 0, text: 'No evals/threshold.json: reporting only.', notFound: { passed: 0, total: 0, cutoff: null, source: null } });
   });
 
   it('exits 0 at or above the threshold and 1 below it', () => {
@@ -164,45 +198,90 @@ describe('the threshold exit code', () => {
   it('says what it compared and where the threshold came from', () => {
     expect(verdict(report(10, 14), threshold).text).toBe('hit@5 10/14 is below the threshold 11/14 (set 2026-10-13 from abc1234)');
   });
+
+  it('counts not-covered questions against the suggested cutoff and only reports them when the threshold has no not-found fields', () => {
+    const result = verdict(report(14, 14, [outside('low', 0.3), outside('high', 0.6), outside('empty', null)], 0.5), threshold);
+    expect(result.notFound).toEqual({ passed: 2, total: 3, cutoff: 0.5, source: 'suggested' });
+    expect(result.code).toBe(0);
+    expect(result.text).toContain('No not-found threshold in evals/threshold.json: not-found is reported only.');
+  });
+
+  it('uses the threshold cutoff over the suggested one and fails below the not-found pass rate', () => {
+    const rows = [outside('a', 0.3), outside('b', 0.45), outside('c', 0.6), outside('d', 0.7)];
+    const strict = { ...threshold, notFoundCutoff: 0.5, notFoundPass: 3, notFoundOf: 4 };
+    const result = verdict(report(14, 14, rows, 0.65), strict);
+    expect(result.notFound).toEqual({ passed: 2, total: 4, cutoff: 0.5, source: 'threshold' });
+    expect(result.code).toBe(1);
+    expect(result.text.split('\n')[1]).toBe('not found 2/4 below 0.500 is below the threshold 3/4');
+    expect(verdict(report(14, 14, rows, 0.65), { ...strict, notFoundPass: 2 }).code).toBe(0);
+    expect(verdict(report(10, 14, rows, 0.65), { ...strict, notFoundPass: 2 }).code).toBe(1);
+  });
+});
+
+describe('the threshold schema', () => {
+  const base = { hitAt5: 11, of: 14, date: '2026-10-13', commit: 'abc1234' };
+
+  it('takes the three not-found fields together or not at all', () => {
+    expect(thresholdSchema.safeParse(base).success).toBe(true);
+    expect(thresholdSchema.safeParse({ ...base, notFoundCutoff: 0.4, notFoundPass: 3, notFoundOf: 10 }).success).toBe(true);
+    expect(thresholdSchema.safeParse({ ...base, notFoundCutoff: 0.4 }).success).toBe(false);
+    expect(thresholdSchema.safeParse({ ...base, notFoundCutoff: 0.4, notFoundPass: 11, notFoundOf: 10 }).success).toBe(false);
+  });
 });
 
 describe('the committed threshold file', () => {
   it('holds a count out of the question set size, the date and the full commit of the first honest run', async () => {
     const threshold = await loadThreshold();
-    expect(threshold).toEqual({ hitAt5: expect.any(Number), of: expect.any(Number), date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
+    expect(threshold).toMatchObject({ hitAt5: expect.any(Number), of: expect.any(Number), date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
     expect(threshold!.hitAt5).toBeLessThanOrEqual(threshold!.of);
+    if (threshold!.notFoundCutoff !== undefined) expect(threshold!.notFoundPass).toBeLessThanOrEqual(threshold!.notFoundOf!);
   });
 });
 
 describe('the report', () => {
+  const hit = { id: '1', documentId: 'd', filename: 'a.pdf', locator: 'p. 1', content: 'x', score: 0.5 };
   const report: EvalReport = {
     rows: [
-      { id: 'one', question: 'q1', rank: 1, top: [{ id: '1', documentId: 'd', filename: 'a.pdf', locator: 'p. 1', content: 'x', score: 0.5 }] },
-      { id: 'two', question: 'q2', rank: null, top: [] },
+      { id: 'one', question: 'q1', notCovered: null, rank: 1, docRecall: 1, topScore: 0.5, top: [hit] },
+      { id: 'two', question: 'q2', notCovered: null, rank: null, docRecall: 0, topScore: null, top: [] },
+      { id: 'three', question: 'q3', notCovered: 'near-miss', rank: null, docRecall: null, topScore: 0.5, top: [hit] },
     ],
     score: { total: 2, hit1: 1, hit3: 1, hit5: 1, mrr: 0.5 },
+    docRecall5: 0.5,
+    suggestedCutoff: 0.5,
     tokens: 42,
   };
+  const result = { code: 0, text: 'verdict line\nsecond line', notFound: { passed: 0, total: 1, cutoff: 0.5, source: 'suggested' as const } };
 
-  it('prints each rank or miss, the metrics and the Voyage tokens', () => {
-    const text = consoleText(report, { text: 'verdict line' });
-    expect(text).toContain('one');
-    expect(text).toContain('rank 1');
+  it('prints each rank or miss with its doc recall, each not-covered result, the metrics and the Voyage tokens', () => {
+    const text = consoleText(report, result);
+    expect(text).toContain('rank 1 · doc recall 1.00');
     expect(text).toContain('a.pdf · p. 1 · 0.500');
-    expect(text).toContain('miss');
+    expect(text).toContain('miss · doc recall 0.00');
+    expect(text).toContain('not covered (near-miss) · top 0.500 · fail');
     expect(text).toMatch(/hit@1\s+1\/2 \(50%\)/);
     expect(text).toMatch(/MRR \(top 10\)\s+0\.500/);
+    expect(text).toMatch(/doc recall@5\s+0\.500/);
+    expect(text).toMatch(/not found\s+0\/1 \(0%\) \(top score < 0\.500, suggested cutoff\)/);
     expect(text).toMatch(/Voyage tokens\s+42/);
-    expect(text.endsWith('verdict line')).toBe(true);
+    expect(text.endsWith('verdict line\nsecond line')).toBe(true);
+  });
+
+  it('leaves the not-found line out when there are no not-covered questions', () => {
+    expect(consoleText({ ...report, rows: report.rows.slice(0, 2) }, { ...result, notFound: { passed: 0, total: 0, cutoff: 0.5, source: 'suggested' } })).not.toContain('not found');
   });
 
   it('writes the same figures as Markdown tables', () => {
-    const text = markdown(report, { text: 'verdict line' });
+    const text = markdown(report, result);
     expect(text).toContain('| hit@5 | 1/2 (50%) |');
     expect(text).toContain('| MRR (top 10) | 0.500 |');
+    expect(text).toContain('| doc recall@5 | 0.500 |');
+    expect(text).toContain('| not found | 0/1 (0%) (top score < 0.500, suggested cutoff) |');
     expect(text).toContain('| Voyage tokens | 42 |');
-    expect(text).toContain('| one | 1 | a.pdf · p. 1 · 0.500 |');
-    expect(text).toContain('| two | miss |  |');
+    expect(text).toContain('verdict line<br>second line');
+    expect(text).toContain('| one | rank 1 · doc recall 1.00 | a.pdf · p. 1 · 0.500 |');
+    expect(text).toContain('| two | miss · doc recall 0.00 |  |');
+    expect(text).toContain('| three | not covered (near-miss) · top 0.500 · fail | a.pdf · p. 1 · 0.500 |');
   });
 });
 
