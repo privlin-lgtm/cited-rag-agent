@@ -64,7 +64,7 @@ describe('runEval ranks a question by the matching rule of the document type', (
       ],
       documents,
     );
-    const rank = Object.fromEntries(rows.map(({ id, rank: value }) => [id, value]));
+    const rank = Object.fromEntries(rows.map(({ id, modes }) => [id, modes.semantic.rank]));
     expect(rank['pdf-exact']).toBe(1);
     expect(rank['pdf-neighbour']).toBe(2);
     expect(rank['md-child-of-expected']).toBe(1);
@@ -85,8 +85,8 @@ describe('runEval ranks a question by the matching rule of the document type', (
       ],
       documents,
     );
-    expect(report.rows.map(({ rank }) => rank)).toEqual([1, 2, null]);
-    expect(report.score).toEqual({ total: 3, hit1: 1, hit3: 2, hit5: 2, mrr: 0.5 });
+    expect(report.rows.map(({ modes }) => modes.semantic.rank)).toEqual([1, 2, null]);
+    expect(report.scores.semantic).toEqual({ total: 3, hit1: 1, hit3: 2, hit5: 2, mrr: 0.5, docRecall: 1 });
   });
 
   it('embeds all questions in one query call, returns the top 3 hits with scores, and reports the tokens used', async () => {
@@ -95,9 +95,37 @@ describe('runEval ranks a question by the matching rule of the document type', (
     expect(embed).toHaveBeenCalledTimes(1);
     expect(embed).toHaveBeenCalledWith([words('pa'), words('pb')], 'query');
     expect(report.tokens).toBe(Math.ceil(words('pa').length / 4) + Math.ceil(words('pb').length / 4));
-    expect(report.rows[0].top).toHaveLength(3);
-    expect(report.rows[0].top[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1' });
-    expect(report.rows[0].top[0].score).toBeCloseTo(1, 5);
+    expect(report.rows[0].modes.semantic.top).toHaveLength(3);
+    expect(report.rows[0].modes.semantic.top[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1' });
+    expect(report.rows[0].modes.semantic.top[0].score).toBeCloseTo(1, 5);
+  });
+});
+
+describe('runEval scores keyword search and RRF beside semantic search', () => {
+  it('ranks each question in all three modes and gives each mode its own scores', async () => {
+    const report = await runEval(db, fakeEmbedder, [question('kw', words('ma'), ['phases.md', '§ Transfers › Phases'])], documents);
+    const { modes } = report.rows[0];
+    expect(modes.semantic.rank).toBe(1);
+    expect(modes.keyword.rank).toBe(1);
+    expect(modes.keyword.top[0]).toMatchObject({ filename: 'phases.md', locator: '§ Transfers › Phases' });
+    expect(modes.rrf.rank).toBe(1);
+    expect(modes.rrf.top[0].score).toBeCloseTo(2 / 61, 10);
+    expect(Object.keys(report.scores)).toEqual(['semantic', 'keyword', 'rrf']);
+    expect(report.scores.keyword).toMatchObject({ total: 1, hit1: 1, mrr: 1, docRecall: 1 });
+  });
+
+  it('counts a miss for keyword search when no chunk holds the words, while semantic and RRF still rank', async () => {
+    const report = await runEval(db, fakeEmbedder, [question('none', 'zzzz qqqq', ['rules.pdf', 'p. 1'])], documents);
+    expect(report.rows[0].modes.keyword).toEqual({ rank: null, recall: 0, top: [] });
+    expect(report.rows[0].modes.rrf.top.map(({ id }) => id)).toEqual(report.rows[0].modes.semantic.top.map(({ id }) => id));
+  });
+
+  it('scores the exact-code questions on their own, and leaves the breakdown out when there are none', async () => {
+    const asks = [question('plain', words('pb'), ['rules.pdf', 'p. 2']), question('code', `§ 1005.33 ${words('ma')}`, ['phases.md', '§ Transfers › Phases'])];
+    const report = await runEval(db, fakeEmbedder, asks, documents);
+    expect(report.rows.map(({ exactCode }) => exactCode)).toEqual([false, true]);
+    expect(report.exactCode?.semantic.total).toBe(1);
+    expect((await runEval(db, fakeEmbedder, asks.slice(0, 1), documents)).exactCode).toBeNull();
   });
 });
 
@@ -142,7 +170,9 @@ describe('the stale-data check', () => {
 });
 
 describe('the threshold exit code', () => {
-  const report = (hit5: number, total: number) => ({ rows: [], score: { total, hit1: 0, hit3: 0, hit5, mrr: 0 }, tokens: 0 }) satisfies EvalReport;
+  const score = (hit5: number, total: number) => ({ total, hit1: 0, hit3: 0, hit5, mrr: 0, docRecall: 0 });
+  const report = (hit5: number, total: number) =>
+    ({ rows: [], scores: { semantic: score(hit5, total), keyword: score(total, total), rrf: score(total, total) }, exactCode: null, tokens: 0 }) satisfies EvalReport;
   const threshold = { hitAt5: 11, of: 14, date: '2026-10-13', commit: 'abc1234' };
 
   it('exits 0 and only reports when there is no threshold file', () => {
@@ -175,34 +205,49 @@ describe('the committed threshold file', () => {
 });
 
 describe('the report', () => {
+  const hit = { id: '1', documentId: 'd', filename: 'a.pdf', locator: 'p. 1', content: 'x', score: 0.5 };
+  const result = (rank: number | null, top = rank ? [hit] : []) => ({ rank, recall: rank ? 1 : 0, top });
+  const score = (hit1: number, mrr: number, docRecall: number, total = 2) => ({ total, hit1, hit3: hit1, hit5: hit1, mrr, docRecall });
   const report: EvalReport = {
     rows: [
-      { id: 'one', question: 'q1', rank: 1, top: [{ id: '1', documentId: 'd', filename: 'a.pdf', locator: 'p. 1', content: 'x', score: 0.5 }] },
-      { id: 'two', question: 'q2', rank: null, top: [] },
+      { id: 'one', question: 'q1', exactCode: false, modes: { semantic: result(1), keyword: result(null), rrf: result(2, [hit, hit]) } },
+      { id: 'two', question: '§ 1005.33', exactCode: true, modes: { semantic: result(null), keyword: result(1), rrf: result(1) } },
     ],
-    score: { total: 2, hit1: 1, hit3: 1, hit5: 1, mrr: 0.5 },
+    scores: { semantic: score(1, 0.5, 0.5), keyword: score(1, 0.5, 0.5), rrf: score(1, 0.75, 1) },
+    exactCode: { semantic: score(0, 0, 0, 1), keyword: score(1, 1, 1, 1), rrf: score(1, 1, 1, 1) },
     tokens: 42,
   };
 
-  it('prints each rank or miss, the metrics and the Voyage tokens', () => {
+  it('prints each mode rank or miss, its top hits, a metric table per mode, the exact-code table and the Voyage tokens', () => {
     const text = consoleText(report, { text: 'verdict line' });
-    expect(text).toContain('one');
-    expect(text).toContain('rank 1');
+    expect(text).toContain('one   semantic rank 1 · keyword miss · rrf rank 2');
+    expect(text).toContain('two [exact code]   semantic miss · keyword rank 1 · rrf rank 1');
     expect(text).toContain('a.pdf · p. 1 · 0.500');
-    expect(text).toContain('miss');
-    expect(text).toMatch(/hit@1\s+1\/2 \(50%\)/);
-    expect(text).toMatch(/MRR \(top 10\)\s+0\.500/);
+    expect(text).toMatch(/Metric\s+semantic\s+keyword\s+RRF k=60/);
+    expect(text).toMatch(/hit@1\s+1\/2 \(50%\)\s+1\/2 \(50%\)\s+1\/2 \(50%\)/);
+    expect(text).toMatch(/MRR \(top 10\)\s+0\.500\s+0\.500\s+0\.750/);
+    expect(text).toMatch(/doc recall@5\s+0\.500\s+0\.500\s+1\.000/);
+    expect(text).toContain('Exact-code questions (1 of 2)');
+    expect(text).toMatch(/hit@1\s+0\/1 \(0%\)\s+1\/1 \(100%\)\s+1\/1 \(100%\)/);
     expect(text).toMatch(/Voyage tokens\s+42/);
     expect(text.endsWith('verdict line')).toBe(true);
   });
 
+  it('says so when the set has no exact-code questions', () => {
+    expect(consoleText({ ...report, exactCode: null }, { text: '' })).toContain('Exact-code questions: none in this set');
+    expect(markdown({ ...report, exactCode: null }, { text: '' })).toContain('Exact-code questions: none in this set');
+  });
+
   it('writes the same figures as Markdown tables', () => {
     const text = markdown(report, { text: 'verdict line' });
-    expect(text).toContain('| hit@5 | 1/2 (50%) |');
-    expect(text).toContain('| MRR (top 10) | 0.500 |');
-    expect(text).toContain('| Voyage tokens | 42 |');
-    expect(text).toContain('| one | 1 | a.pdf · p. 1 · 0.500 |');
-    expect(text).toContain('| two | miss |  |');
+    expect(text).toContain('| Metric | semantic | keyword | RRF k=60 |');
+    expect(text).toContain('| hit@5 | 1/2 (50%) | 1/2 (50%) | 1/2 (50%) |');
+    expect(text).toContain('| MRR (top 10) | 0.500 | 0.500 | 0.750 |');
+    expect(text).toContain('| doc recall@5 | 0.500 | 0.500 | 1.000 |');
+    expect(text).toContain('#### Exact-code questions (1 of 2)');
+    expect(text).toContain('Voyage tokens: 42.');
+    expect(text).toContain('| one | 1 | miss | 2 | a.pdf · p. 1 · 0.500 |');
+    expect(text).toContain('| two (exact code) | miss | 1 | 1 |  |');
   });
 });
 

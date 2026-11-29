@@ -84,7 +84,7 @@ const asRun = (input: unknown, found: (Omit<Hit, 'score'> & { score: number | nu
 const effectiveIds = (requested: string[] | undefined, scope: ReadonlySet<string>) => (requested?.length ? requested.filter((id) => scope.has(id)) : [...scope]);
 const NOT_IN_SCOPE = 'None of the requested document_ids are in scope. Call list_documents to see the ids you can use.';
 
-const orQuery = (query: string) => (query.match(/[\p{L}\p{N}][\p{L}\p{N}.§-]{2,}/gu) ?? []).join(' or ');
+export const orQuery = (query: string) => (query.match(/[\p{L}\p{N}][\p{L}\p{N}.§-]{2,}/gu) ?? []).join(' or ');
 
 export const runTool = async ({ db, embed, scope }: ToolContext, name: string, rawInput: unknown): Promise<ToolRun> => {
   if (!(name in inputs)) return failed(rawInput, `Unknown tool "${name}". Use search_documents, keyword_search, read_neighbours or list_documents.`);

@@ -5,11 +5,15 @@ import { z } from 'zod';
 import { loadManifest } from '../lib/corpus';
 import { postgresDb, type Db } from '../lib/db';
 import { createEmbedder, type Embedder } from '../lib/embed';
-import { firstMatchRank, loadQuestions, scoreRanks, type Question } from '../lib/evals';
+import { orQuery } from '../lib/agent/tools';
+import { docRecall, firstMatchRank, isExactCode, loadQuestions, rrf, scoreRanks, type Question } from '../lib/evals';
 import { INGEST_VERSION } from '../lib/ingest';
-import { semanticSearch, type Hit } from '../lib/search';
+import { keywordSearch, semanticSearch, type Hit } from '../lib/search';
 
 const K = 10;
+const DEPTH = 20;
+const TOP = 3;
+const RRF_K = 60;
 const thresholdUrl = new URL('../evals/threshold.json', import.meta.url);
 
 const thresholdSchema = z.object({
@@ -19,10 +23,21 @@ const thresholdSchema = z.object({
   commit: z.string().min(1),
 });
 
+export const MODES = ['semantic', 'keyword', 'rrf'] as const;
+export type Mode = (typeof MODES)[number];
 export type Threshold = z.infer<typeof thresholdSchema>;
-export type EvalRow = { id: string; question: string; rank: number | null; top: Hit[] };
-export type EvalReport = { rows: EvalRow[]; score: ReturnType<typeof scoreRanks>; tokens: number };
+export type ModeResult = { rank: number | null; recall: number; top: Hit[] };
+export type EvalRow = { id: string; question: string; exactCode: boolean; modes: Record<Mode, ModeResult> };
+export type Score = ReturnType<typeof scoreRows>;
+export type EvalReport = { rows: EvalRow[]; scores: Record<Mode, Score>; exactCode: Record<Mode, Score> | null; tokens: number };
 export type CorpusState = Awaited<ReturnType<typeof corpusState>>;
+
+const scoreRows = (results: ModeResult[]) => ({
+  ...scoreRanks(results.map(({ rank }) => rank)),
+  docRecall: results.reduce((sum, { recall }) => sum + recall, 0) / results.length,
+});
+
+const scoreModes = (rows: EvalRow[]) => Object.fromEntries(MODES.map((mode) => [mode, scoreRows(rows.map((row) => row.modes[mode]))])) as Record<Mode, Score>;
 
 export const loadThreshold = async () => (existsSync(thresholdUrl) ? thresholdSchema.parse(JSON.parse(await readFile(thresholdUrl, 'utf8'))) : null);
 
@@ -59,13 +74,22 @@ export const runEval = async (
   );
   const rows: EvalRow[] = [];
   for (const [i, { id, question, expected }] of questions.entries()) {
-    const hits = await semanticSearch(db, embeddings[i], { k: K, documentIds });
-    rows.push({ id, question, rank: firstMatchRank(hits, expected), top: hits.slice(0, 3) });
+    const semantic = await semanticSearch(db, embeddings[i], { k: DEPTH, documentIds });
+    const keyword = await keywordSearch(db, orQuery(question), { k: DEPTH, documentIds });
+    const ranked: Record<Mode, Hit[]> = { semantic, keyword, rrf: rrf([semantic, keyword], RRF_K) };
+    const modes = Object.fromEntries(
+      MODES.map((mode) => {
+        const hits = ranked[mode].slice(0, K);
+        return [mode, { rank: firstMatchRank(hits, expected), recall: docRecall(hits, expected), top: hits.slice(0, TOP) }];
+      }),
+    ) as Record<Mode, ModeResult>;
+    rows.push({ id, question, exactCode: isExactCode(question), modes });
   }
-  return { rows, score: scoreRanks(rows.map(({ rank }) => rank)), tokens };
+  const exact = rows.filter(({ exactCode }) => exactCode);
+  return { rows, scores: scoreModes(rows), exactCode: exact.length ? scoreModes(exact) : null, tokens };
 };
 
-export const verdict = ({ score }: EvalReport, threshold: Threshold | null) => {
+export const verdict = ({ scores: { semantic: score } }: EvalReport, threshold: Threshold | null) => {
   if (!threshold) return { code: 0, text: 'No evals/threshold.json: reporting only.' };
   const pass = score.hit5 * threshold.of >= threshold.hitAt5 * score.total;
   return {
@@ -76,35 +100,55 @@ export const verdict = ({ score }: EvalReport, threshold: Threshold | null) => {
 
 const share = (n: number, total: number) => `${n}/${total} (${((n / total) * 100).toFixed(0)}%)`;
 const hitText = ({ filename, locator, score }: Hit) => `${filename} · ${locator} · ${score.toFixed(3)}`;
-const metricRows = ({ score, tokens }: EvalReport) => [
-  ['hit@1', share(score.hit1, score.total)],
-  ['hit@3', share(score.hit3, score.total)],
-  ['hit@5', share(score.hit5, score.total)],
-  [`MRR (top ${K})`, score.mrr.toFixed(3)],
-  ['Voyage tokens', String(tokens)],
+const rankText = (rank: number | null) => (rank === null ? 'miss' : `rank ${rank}`);
+const metricRows = (scores: Record<Mode, Score>) => [
+  ['hit@1', ...MODES.map((mode) => share(scores[mode].hit1, scores[mode].total))],
+  ['hit@3', ...MODES.map((mode) => share(scores[mode].hit3, scores[mode].total))],
+  ['hit@5', ...MODES.map((mode) => share(scores[mode].hit5, scores[mode].total))],
+  [`MRR (top ${K})`, ...MODES.map((mode) => scores[mode].mrr.toFixed(3))],
+  ['doc recall@5', ...MODES.map((mode) => scores[mode].docRecall.toFixed(3))],
 ];
+const header = ['Metric', 'semantic', 'keyword', `RRF k=${RRF_K}`];
+const exactTitle = ({ rows }: EvalReport) => `Exact-code questions (${rows.filter(({ exactCode }) => exactCode).length} of ${rows.length})`;
+const pad = (cells: string[]) => cells.map((cell, i) => cell.padEnd(i ? 12 : 14)).join(' ').trimEnd();
 
 export const consoleText = (report: EvalReport, { text }: { text: string }) =>
   [
-    ...report.rows.flatMap(({ id, rank, top }) => [`${id.padEnd(32)} ${rank === null ? 'miss' : `rank ${rank}`}`, ...top.map((hit, i) => `    ${i + 1}. ${hitText(hit)}`)]),
+    ...report.rows.flatMap(({ id, exactCode, modes }) => [
+      `${id}${exactCode ? ' [exact code]' : ''}   ${MODES.map((mode) => `${mode} ${rankText(modes[mode].rank)}`).join(' · ')}`,
+      ...MODES.flatMap((mode) => [`  ${mode}`, ...modes[mode].top.map((hit, i) => `    ${i + 1}. ${hitText(hit)}`)]),
+    ]),
     '',
-    ...metricRows(report).map(([name, value]) => `${name.padEnd(14)} ${value}`),
+    pad(header),
+    ...metricRows(report.scores).map(pad),
+    '',
+    report.exactCode ? [exactTitle(report), pad(header), ...metricRows(report.exactCode).map(pad)].join('\n') : 'Exact-code questions: none in this set',
+    '',
+    `Voyage tokens  ${report.tokens}`,
+    `Candidates: top ${DEPTH} from each search, fused with RRF k=${RRF_K}; ranks scored over the top ${K}. The threshold applies to semantic.`,
     text,
   ].join('\n');
+
+const table = (rows: string[][]) => [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`, ...rows.map((cells) => `| ${cells.join(' | ')} |`)];
 
 export const markdown = (report: EvalReport, { text }: { text: string }) =>
   [
     '### Retrieval eval',
     '',
-    '| Metric | Value |',
-    '|---|---|',
-    ...metricRows(report).map(([name, value]) => `| ${name} | ${value} |`),
+    ...table(metricRows(report.scores)),
+    '',
+    ...(report.exactCode ? [`#### ${exactTitle(report)}`, '', ...table(metricRows(report.exactCode))] : ['Exact-code questions: none in this set']),
+    '',
+    `Voyage tokens: ${report.tokens}. Candidates: top ${DEPTH} from each search, fused with RRF k=${RRF_K}; ranks scored over the top ${K}. The threshold applies to semantic.`,
     '',
     text,
     '',
-    '| Question | First match | Top 3 |',
-    '|---|---|---|',
-    ...report.rows.map(({ id, rank, top }) => `| ${id} | ${rank ?? 'miss'} | ${top.map((hit) => hitText(hit).replaceAll('|', '\\|')).join('<br>')} |`),
+    '| Question | semantic | keyword | RRF | Semantic top 3 |',
+    '|---|---|---|---|---|',
+    ...report.rows.map(
+      ({ id, exactCode, modes }) =>
+        `| ${id}${exactCode ? ' (exact code)' : ''} | ${MODES.map((mode) => modes[mode].rank ?? 'miss').join(' | ')} | ${modes.semantic.top.map((hit) => hitText(hit).replaceAll('|', '\\|')).join('<br>')} |`,
+    ),
     '',
   ].join('\n');
 

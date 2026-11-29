@@ -96,7 +96,7 @@ The Python prototype this repo started as is kept at the tag `python-prototype`.
 
 ## Retrieval evals
 
-`npm run eval` scores semantic search on 14 questions in [evals/questions.json](evals/questions.json). Each question lists every file and page or heading whose text answers it, written after reading the ingested documents. A question is a hit at k when one of the top k passages is one of those. Two of the questions are answered only by a table in the CFPB guide, and several use plain words that the answering passage does not.
+`npm run eval` scores semantic search, keyword search and their reciprocal rank fusion (RRF, k=60) on 14 questions in [evals/questions.json](evals/questions.json). Each question lists every file and page or heading whose text answers it, written after reading the ingested documents. A question is a hit at k when one of the top k passages is one of those. Two of the questions are answered only by a table in the CFPB guide, and several use plain words that the answering passage does not. Keyword search gets the question as OR-ed terms, the same query the app's keyword fallback sends. RRF fuses the top 20 of each search by the sum of 1 ÷ (60 + rank). Each mode reports hit@1/3/5, MRR over its top 10 and document recall@5 (the share of a question's expected files among the top 5), and the questions that name a section or article number get their own table. The app still answers with semantic search; RRF is measured here only.
 
 First honest run, on the Sandbox corpus, 13 Oct 2026:
 
@@ -104,7 +104,7 @@ First honest run, on the Sandbox corpus, 13 Oct 2026:
 |---|---|---|---|
 | 9/14 | 11/14 | 13/14 | 0.750 |
 
-The check fails when hit@5 falls below 12 of 14 ([evals/threshold.json](evals/threshold.json), one question under the first run). [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 178,000 Voyage tokens (178,185 to ingest the corpus and 267 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
+The check fails when semantic hit@5 falls below 12 of 14 ([evals/threshold.json](evals/threshold.json), one question under the first run). [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 178,000 Voyage tokens (178,185 to ingest the corpus and 267 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
 
 ## Demo
 

@@ -43,3 +43,22 @@ export const scoreRanks = (ranks: (number | null)[]) => {
     mrr: ranks.reduce<number>((sum, rank) => sum + (rank ? 1 / rank : 0), 0) / ranks.length,
   };
 };
+
+export const isExactCode = (question: string) => /§|\b\d{3,4}\.\d+|\b(?:Article|Section|Annex|Recital)\s+\d+/i.test(question);
+
+export const rrf = <T extends { id: string }>(lists: T[][], k = 60) => {
+  const fused = new Map<string, { item: T; score: number }>();
+  for (const list of lists)
+    for (const [i, item] of list.entries()) {
+      const entry = fused.get(item.id) ?? { item, score: 0 };
+      entry.score += 1 / (k + i + 1);
+      fused.set(item.id, entry);
+    }
+  return [...fused.values()].sort((a, b) => b.score - a.score).map(({ item, score }) => ({ ...item, score }));
+};
+
+export const docRecall = (found: Pair[], expected: Pair[], n = 5) => {
+  const wanted = new Set(expected.map(({ filename }) => filename));
+  const seen = new Set(found.slice(0, n).map(({ filename }) => filename));
+  return [...wanted].filter((filename) => seen.has(filename)).length / wanted.size;
+};

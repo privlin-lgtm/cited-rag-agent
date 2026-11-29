@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadManifest, readCorpusFile } from './corpus';
-import { firstMatchRank, loadQuestions, pairMatches, scoreRanks, type Pair, type Question } from './evals';
+import { docRecall, firstMatchRank, isExactCode, loadQuestions, pairMatches, rrf, scoreRanks, type Pair, type Question } from './evals';
 import { chunkParts } from './ingest/chunk';
 import { extract } from './ingest/extract';
 
@@ -107,5 +107,48 @@ describe('the committed question set', () => {
           const all = locators.get(entry.filename)!;
           expect(all.filter((locator) => pairMatches({ filename: entry.filename, locator }, entry)).length, entry.locator).toBeLessThan(all.length);
         }
+  });
+});
+
+describe('reciprocal rank fusion', () => {
+  const item = (id: string) => ({ id });
+
+  it('adds 1 / (k + rank) from each list and sorts by the sum', () => {
+    const fused = rrf([[item('a'), item('b'), item('c')], [item('c'), item('a')]], 60);
+    expect(fused.map(({ id }) => id)).toEqual(['a', 'c', 'b']);
+    expect(fused[0].score).toBeCloseTo(1 / 61 + 1 / 62, 12);
+    expect(fused[1].score).toBeCloseTo(1 / 63 + 1 / 61, 12);
+    expect(fused[2].score).toBeCloseTo(1 / 62, 12);
+  });
+
+  it('keeps the first list ahead on a tie and passes through a single list in order', () => {
+    expect(rrf([[item('a')], [item('b')]]).map(({ id }) => id)).toEqual(['a', 'b']);
+    expect(rrf([[item('x'), item('y')], []]).map(({ id }) => id)).toEqual(['x', 'y']);
+    expect(rrf([[], []])).toEqual([]);
+  });
+});
+
+describe('document recall', () => {
+  it('is the share of the distinct expected documents found in the top n', () => {
+    const expected = [pair('a.pdf', 'p. 1'), pair('a.pdf', 'p. 9'), pair('b.md', '§ X')];
+    expect(docRecall([pair('a.pdf', 'p. 4')], expected)).toBe(0.5);
+    expect(docRecall([pair('c.txt', 'lines 1–2'), pair('b.md', '§ Y'), pair('a.pdf', 'p. 2')], expected)).toBe(1);
+    expect(docRecall([1, 2, 3, 4, 5].map(() => pair('c.txt', 'lines 1–2')).concat(pair('a.pdf', 'p. 1')), expected)).toBe(0);
+    expect(docRecall([], expected)).toBe(0);
+  });
+});
+
+describe('exact-code questions', () => {
+  it('are the ones that name a section, a rule number or an article', () => {
+    expect(isExactCode('What does § 1005.33 require?')).toBe(true);
+    expect(isExactCode('What does 1005.34(b) say about cancellation?')).toBe(true);
+    expect(isExactCode('What does Article 97 of PSD2 require?')).toBe(true);
+    expect(isExactCode('What is strong customer authentication?')).toBe(false);
+    expect(isExactCode('A bank sends 300 international wires a year. Is it covered?')).toBe(false);
+    expect(isExactCode('The provider charged $5.00 a wire.')).toBe(false);
+  });
+
+  it('are none of the current questions', async () => {
+    expect((await loadQuestions()).filter(({ question }) => isExactCode(question))).toEqual([]);
   });
 });
