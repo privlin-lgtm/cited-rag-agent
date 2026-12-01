@@ -7,6 +7,7 @@ const raw = input.command ?? '';
 const quoted = [];
 const command = raw.replace(/(["'])((?:\\.|(?!\1)[^\\])*)\1/g, (_, __, body) => `"${quoted.push(body) - 1}"`);
 const unquote = (text) => text.replace(/"(\d+)"/g, (_, index) => quoted[index]);
+const flat = raw.replace(/["'\\]/g, '');
 const guarded = new Set(['main', 'master', 'sandbox', 'qa']);
 const vercel = '(?<![\\w-])(?:vercel|vc)(?![\\w-])';
 
@@ -27,6 +28,7 @@ const pushesToGuarded = (segment) => {
 
 const blocked = [
   /\bgh\s+pr\s+merge\b/i,
+  /\bgh\s+alias\s+(?:set|import)\b/i,
   new RegExp(`${vercel}.*\\s--prod\\b`, 'i'),
   new RegExp(`${vercel}.*\\s--target[=\\s]+production\\b`, 'i'),
   new RegExp(`${vercel}\\s+(?:promote|rollback|alias)\\b`, 'i'),
@@ -63,7 +65,7 @@ const mergeRequest = () => {
   return { number: Number(number), sha: fields.get('sha') };
 };
 
-if (/\bgh\s+api\b.*\/pulls\/\d+\/merge\b/s.test(raw)) {
+if (/\bgh\s+api\b.*\/pulls\/\d+\/merge\b/s.test(flat)) {
   const request = mergeRequest();
   if (!request) {
     console.error(
@@ -82,7 +84,7 @@ if (/\bgh\s+api\b.*\/pulls\/\d+\/merge\b/s.test(raw)) {
 
 if (
   /\bVERCEL_ENV\s*=\s*["']?production\b/i.test(raw) ||
-  /\bgh\s+api\b.*(?:\/pulls\/\d+\/[\w/]*merge\b|\/merges\b|\bgraphql\b.*\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b|git\/refs\/heads\/(?:main|master|sandbox|qa)\b|\bbranch=(?:main|master|sandbox|qa)\b)/is.test(raw) ||
+  /\bgh\s+api\b.*(?:\/pulls\/\d+\/[\w/]*merge\b|\brepos\/\S*%[0-9a-f]{2}|\bgraphql\b.*=@|\/merges\b|\bgraphql\b.*\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b|git\/refs\/heads\/(?:main|master|sandbox|qa)\b|\bbranch=(?:main|master|sandbox|qa)\b)/is.test(flat) ||
   (/\bgh\s+api\b.*\/contents\//s.test(raw) &&
     /\s(?:-X|--method)[=\s]*(?:PUT|DELETE|POST|PATCH)\b|\s-[fF]\s|\s--(?:raw-)?field[=\s]|\s--input[=\s]/i.test(raw) &&
     !/\bbranch=(?!(?:main|master|sandbox|qa)\b)[\w./-]+/.test(raw)) ||

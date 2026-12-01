@@ -94,6 +94,11 @@ describe('production-gate', () => {
     ['a branch merge', 'gh api -X POST repos/privlin-lgtm/cited-rag-agent/merges -f base=sandbox -f head=x'],
     ['a push to sandbox', 'git push origin sandbox'],
     ['a production deploy', 'vercel deploy --prod'],
+    ['a squash merge with a quote-split path', "gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/70/mer''ge -f merge_method=squash"],
+    ['a squash merge with a quoted api word', "gh 'api' -X PUT 'repos/privlin-lgtm/cited-rag-agent/pulls/70'/merge -f merge_method=squash"],
+    ['a percent-encoded merge path', 'gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/70/%6derge -f merge_method=squash'],
+    ['a GraphQL query from a file', 'gh api graphql -F query=@merge.graphql'],
+    ['a gh alias', "gh alias set mm 'pr merge'"],
   ])('still blocks %s', (_, command) => {
     expect(run(command).status).toBe(2);
   });
