@@ -5,11 +5,18 @@ const pairSchema = z.object({ filename: z.string().min(1), locator: z.string().m
 
 export const questionsSchema = z.array(
   z.union([
-    z.strictObject({
-      id: z.string().regex(/^[a-z0-9-]+$/),
-      question: z.string().min(1),
-      expected: z.array(pairSchema).min(1),
-    }),
+    z
+      .strictObject({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        question: z.string().min(1),
+        expected: z.array(pairSchema).min(1),
+        keywordTerms: z.string().min(1).max(200).optional(),
+        passages: z.array(z.array(pairSchema).min(1)).min(2).optional(),
+      })
+      .refine(
+        ({ expected, passages = [] }) => passages.flat().every((pair) => expected.some((entry) => entry.filename === pair.filename && entry.locator === pair.locator)),
+        'every pair in passages must also be in expected',
+      ),
     z.strictObject({
       id: z.string().regex(/^[a-z0-9-]+$/),
       question: z.string().min(1),
@@ -48,6 +55,8 @@ export const docRecall = (found: Pair[], expected: Pair[], n = 5) => {
   const seen = new Set(found.slice(0, n).map(({ filename }) => filename));
   return [...wanted].filter((filename) => seen.has(filename)).length / wanted.size;
 };
+
+export const allPassagesFound = (found: Pair[], passages: Pair[][], n = 5) => passages.every((group) => firstMatchRank(found.slice(0, n), group) !== null);
 
 export const notFoundPasses = (topScore: number | null, cutoff: number) => topScore === null || topScore < cutoff;
 
