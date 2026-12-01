@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadManifest, readCorpusFile } from './corpus';
 import { readFile } from 'node:fs/promises';
-import { allPassagesFound, docRecall, firstMatchRank, loadQuestions, notFoundPasses, pairMatches, questionsSchema, scoreRanks, type Pair, type Question } from './evals';
+import { allPassagesFound, docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, pairMatches, questionsSchema, rrf, scoreRanks, type Pair, type Question } from './evals';
 import { chunkParts } from './ingest/chunk';
 import { extract } from './ingest/extract';
 
@@ -247,5 +247,44 @@ describe('the committed question set', () => {
       expect(items.filter(({ notCovered }) => notCovered).every(({ absentTerms }) => absentTerms?.length)).toBe(true);
       expect(found).toEqual([]);
     });
+  });
+});
+
+describe('reciprocal rank fusion', () => {
+  const item = (id: string) => ({ id });
+
+  it('adds 1 / (k + rank) from each list and sorts by the sum', () => {
+    const fused = rrf([[item('a'), item('b'), item('c')], [item('c'), item('a')]], 60);
+    expect(fused.map(({ id }) => id)).toEqual(['a', 'c', 'b']);
+    expect(fused[0].score).toBeCloseTo(1 / 61 + 1 / 62, 12);
+    expect(fused[1].score).toBeCloseTo(1 / 63 + 1 / 61, 12);
+    expect(fused[2].score).toBeCloseTo(1 / 62, 12);
+  });
+
+  it('keeps the first list ahead on a tie and passes through a single list in order', () => {
+    expect(rrf([[item('a')], [item('b')]]).map(({ id }) => id)).toEqual(['a', 'b']);
+    expect(rrf([[item('x'), item('y')], []]).map(({ id }) => id)).toEqual(['x', 'y']);
+    expect(rrf([[], []])).toEqual([]);
+  });
+});
+
+describe('exact-code questions', () => {
+  it('are the ones that name a section, a rule number or an article', () => {
+    expect(isExactCode('What does § 1005.33 require?')).toBe(true);
+    expect(isExactCode('What does 1005.34(b) say about cancellation?')).toBe(true);
+    expect(isExactCode('What does Article 97 of PSD2 require?')).toBe(true);
+    expect(isExactCode('What is strong customer authentication?')).toBe(false);
+    expect(isExactCode('A bank sends 300 international wires a year. Is it covered?')).toBe(false);
+    expect(isExactCode('The provider charged $5.00 a wire.')).toBe(false);
+    expect(isExactCode('A fee of $1000.50 was charged on 2026.10.13.')).toBe(false);
+  });
+});
+
+describe('the committed exact-code questions', () => {
+  it('are the answerable code- questions, and nothing else that is answerable', async () => {
+    const answerable = (await loadQuestions()).filter((item) => !('notCovered' in item));
+    const exact = answerable.filter(({ question }) => isExactCode(question)).map(({ id }) => id);
+    expect(exact).toEqual(answerable.filter(({ id }) => id.startsWith('code-')).map(({ id }) => id));
+    expect(exact.length).toBeGreaterThan(0);
   });
 });
