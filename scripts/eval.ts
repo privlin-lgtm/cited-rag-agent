@@ -5,11 +5,15 @@ import { z } from 'zod';
 import { loadManifest } from '../lib/corpus';
 import { postgresDb, type Db } from '../lib/db';
 import { createEmbedder, type Embedder } from '../lib/embed';
-import { docRecall, firstMatchRank, loadQuestions, notFoundPasses, scoreRanks, type Question } from '../lib/evals';
+import { orQuery } from '../lib/agent/tools';
+import { docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, rrf, scoreRanks, type Question } from '../lib/evals';
 import { INGEST_VERSION } from '../lib/ingest';
-import { semanticSearch, type Hit } from '../lib/search';
+import { keywordSearch, semanticSearch, type Hit } from '../lib/search';
 
 const K = 10;
+const DEPTH = 20;
+const TOP = 3;
+const RRF_K = 60;
 const thresholdUrl = new URL('../evals/threshold.json', import.meta.url);
 
 export const thresholdSchema = z.object({
@@ -25,19 +29,29 @@ export const thresholdSchema = z.object({
   return set === 0 || (set === 3 && notFoundPass! <= notFoundOf!);
 }, 'notFoundCutoff, notFoundPass and notFoundOf go together, with notFoundPass at most notFoundOf');
 
+export const MODES = ['semantic', 'keyword', 'rrf'] as const;
+export type Mode = (typeof MODES)[number];
 export type Threshold = z.infer<typeof thresholdSchema>;
+export type ModeResult = { rank: number | null; docRecall: number | null; top: Hit[] };
 export type EvalRow = {
   id: string;
   question: string;
   notCovered: 'near-miss' | 'out-of-corpus' | null;
-  rank: number | null;
-  docRecall: number | null;
+  exactCode: boolean;
   topScore: number | null;
-  top: Hit[];
+  modes: Record<Mode, ModeResult>;
 };
-export type EvalReport = { rows: EvalRow[]; score: ReturnType<typeof scoreRanks>; docRecall5: number; suggestedCutoff: number | null; tokens: number };
+export type Score = ReturnType<typeof scoreRows>;
+export type EvalReport = { rows: EvalRow[]; scores: Record<Mode, Score>; exactCode: Record<Mode, Score> | null; suggestedCutoff: number | null; tokens: number };
 export type Verdict = { code: number; text: string; notFound: { passed: number; total: number; cutoff: number | null; source: 'threshold' | 'suggested' | null } };
 export type CorpusState = Awaited<ReturnType<typeof corpusState>>;
+
+const scoreRows = (results: ModeResult[]) => ({
+  ...scoreRanks(results.map(({ rank }) => rank)),
+  docRecall: results.reduce((sum, result) => sum + result.docRecall!, 0) / results.length,
+});
+
+const scoreModes = (rows: EvalRow[]) => Object.fromEntries(MODES.map((mode) => [mode, scoreRows(rows.map((row) => row.modes[mode]))])) as Record<Mode, Score>;
 
 export const loadThreshold = async () => (existsSync(thresholdUrl) ? thresholdSchema.parse(JSON.parse(await readFile(thresholdUrl, 'utf8'))) : null);
 
@@ -74,30 +88,31 @@ export const runEval = async (
   );
   const rows: EvalRow[] = [];
   for (const [i, item] of questions.entries()) {
-    const hits = await semanticSearch(db, embeddings[i], { k: K, documentIds });
+    const semantic = await semanticSearch(db, embeddings[i], { k: K, documentIds });
+    const candidates = [await semanticSearch(db, embeddings[i], { k: DEPTH, documentIds }), await keywordSearch(db, orQuery(item.question), { k: DEPTH, documentIds })];
+    const ranked: Record<Mode, Hit[]> = { semantic, keyword: candidates[1], rrf: rrf(candidates, RRF_K) };
     const notCovered = 'notCovered' in item ? item.notCovered : null;
-    rows.push({
-      id: item.id,
-      question: item.question,
-      notCovered,
-      rank: notCovered ? null : firstMatchRank(hits, item.expected),
-      docRecall: notCovered ? null : docRecall(hits, item.expected),
-      topScore: hits[0]?.score ?? null,
-      top: hits.slice(0, 3),
-    });
+    const modes = Object.fromEntries(
+      MODES.map((mode) => {
+        const hits = ranked[mode].slice(0, K);
+        return [mode, { rank: notCovered ? null : firstMatchRank(hits, item.expected), docRecall: notCovered ? null : docRecall(hits, item.expected), top: hits.slice(0, TOP) }];
+      }),
+    ) as Record<Mode, ModeResult>;
+    rows.push({ id: item.id, question: item.question, notCovered, exactCode: isExactCode(item.question), topScore: semantic[0]?.score ?? null, modes });
   }
   const answerable = rows.filter(({ notCovered }) => !notCovered);
-  const found = answerable.filter(({ rank }) => rank !== null && rank <= 5).map(({ topScore }) => topScore!);
+  const exact = answerable.filter(({ exactCode }) => exactCode);
+  const found = answerable.filter(({ modes }) => modes.semantic.rank !== null && modes.semantic.rank <= 5).map(({ topScore }) => topScore!);
   return {
     rows,
-    score: scoreRanks(answerable.map(({ rank }) => rank)),
-    docRecall5: answerable.reduce((sum, row) => sum + row.docRecall!, 0) / answerable.length,
+    scores: scoreModes(answerable),
+    exactCode: exact.length ? scoreModes(exact) : null,
     suggestedCutoff: found.length ? Math.min(...found) : null,
     tokens,
   };
 };
 
-export const verdict = ({ rows, score, suggestedCutoff }: EvalReport, threshold: Threshold | null): Verdict => {
+export const verdict = ({ rows, scores: { semantic: score }, suggestedCutoff }: EvalReport, threshold: Threshold | null): Verdict => {
   const cutoff = threshold?.notFoundCutoff ?? suggestedCutoff;
   const notCovered = rows.filter((row) => row.notCovered);
   const notFound = {
@@ -122,41 +137,66 @@ export const verdict = ({ rows, score, suggestedCutoff }: EvalReport, threshold:
 const share = (n: number, total: number) => `${n}/${total} (${((n / total) * 100).toFixed(0)}%)`;
 const hitText = ({ filename, locator, score }: Hit) => `${filename} · ${locator} · ${score.toFixed(3)}`;
 const cutoffText = ({ cutoff, source }: Verdict['notFound']) => (cutoff === null ? 'no cutoff' : `top score < ${cutoff.toFixed(3)}, ${source} cutoff`);
-const metricRows = ({ score, docRecall5, tokens }: EvalReport, { notFound }: Verdict) => [
-  ['hit@1', share(score.hit1, score.total)],
-  ['hit@3', share(score.hit3, score.total)],
-  ['hit@5', share(score.hit5, score.total)],
-  [`MRR (top ${K})`, score.mrr.toFixed(3)],
-  ['doc recall@5', docRecall5.toFixed(3)],
-  ...(notFound.total ? [['not found', `${share(notFound.passed, notFound.total)} (${cutoffText(notFound)})`]] : []),
-  ['Voyage tokens', String(tokens)],
+const metricRows = (scores: Record<Mode, Score>) => [
+  ['hit@1', ...MODES.map((mode) => share(scores[mode].hit1, scores[mode].total))],
+  ['hit@3', ...MODES.map((mode) => share(scores[mode].hit3, scores[mode].total))],
+  ['hit@5', ...MODES.map((mode) => share(scores[mode].hit5, scores[mode].total))],
+  [`MRR (top ${K})`, ...MODES.map((mode) => scores[mode].mrr.toFixed(3))],
+  ['doc recall@5', ...MODES.map((mode) => scores[mode].docRecall.toFixed(3))],
 ];
-const outcome = ({ notCovered, rank, docRecall: recall, topScore }: EvalRow, { cutoff }: Verdict['notFound']) =>
-  notCovered
-    ? `not covered (${notCovered}) · top ${topScore === null ? 'none' : topScore.toFixed(3)}${cutoff === null ? '' : notFoundPasses(topScore, cutoff) ? ' · pass' : ' · fail'}`
-    : `${rank === null ? 'miss' : `rank ${rank}`} · doc recall ${recall!.toFixed(2)}`;
+const header = ['Metric', 'semantic', 'keyword', `RRF k=${RRF_K}`];
+const exactTitle = ({ rows }: EvalReport) => {
+  const answerable = rows.filter(({ notCovered }) => !notCovered);
+  return `Exact-code questions (${answerable.filter(({ exactCode }) => exactCode).length} of ${answerable.length})`;
+};
+const pad = (cells: string[]) => cells.map((cell, i) => cell.padEnd(i ? 12 : 14)).join(' ').trimEnd();
+const rankText = ({ rank, docRecall: recall }: ModeResult) => `${rank === null ? 'miss' : `rank ${rank}`} · doc recall ${recall!.toFixed(2)}`;
+const notFoundText = ({ notCovered, topScore }: EvalRow, { cutoff }: Verdict['notFound']) =>
+  `not covered (${notCovered}) · top ${topScore === null ? 'none' : topScore.toFixed(3)}${cutoff === null ? '' : notFoundPasses(topScore, cutoff) ? ' · pass' : ' · fail'}`;
+const outcome = (row: EvalRow, notFound: Verdict['notFound']) =>
+  row.notCovered ? notFoundText(row, notFound) : MODES.map((mode) => `${mode} ${rankText(row.modes[mode])}`).join('; ');
+const notFoundLine = ({ notFound }: Verdict) => (notFound.total ? [`not found      ${share(notFound.passed, notFound.total)} (${cutoffText(notFound)})`] : []);
+const depthText = `Semantic as the app runs it (k=${K}); keyword and RRF from the top ${DEPTH} of each search, RRF k=${RRF_K}; ranks scored over the top ${K}. Hit@5 and not-found thresholds apply to semantic.`;
 
 export const consoleText = (report: EvalReport, result: Verdict) =>
   [
-    ...report.rows.flatMap((row) => [`${row.id.padEnd(32)} ${outcome(row, result.notFound)}`, ...row.top.map((hit, i) => `    ${i + 1}. ${hitText(hit)}`)]),
+    ...report.rows.flatMap((row) => [
+      `${row.id}${row.exactCode ? ' [exact code]' : ''}   ${outcome(row, result.notFound)}`,
+      ...(row.notCovered ? (['semantic'] as const) : MODES).flatMap((mode) => [`  ${mode}`, ...row.modes[mode].top.map((hit, i) => `    ${i + 1}. ${hitText(hit)}`)]),
+    ]),
     '',
-    ...metricRows(report, result).map(([name, value]) => `${name.padEnd(14)} ${value}`),
+    pad(header),
+    ...metricRows(report.scores).map(pad),
+    '',
+    report.exactCode ? [exactTitle(report), pad(header), ...metricRows(report.exactCode).map(pad)].join('\n') : 'Exact-code questions: none in this set',
+    '',
+    ...notFoundLine(result),
+    `Voyage tokens  ${report.tokens}`,
+    depthText,
     result.text,
   ].join('\n');
+
+const table = (rows: string[][]) => [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`, ...rows.map((cells) => `| ${cells.join(' | ')} |`)];
 
 export const markdown = (report: EvalReport, result: Verdict) =>
   [
     '### Retrieval eval',
     '',
-    '| Metric | Value |',
-    '|---|---|',
-    ...metricRows(report, result).map(([name, value]) => `| ${name} | ${value} |`),
+    ...table(metricRows(report.scores)),
+    '',
+    ...(report.exactCode ? [`#### ${exactTitle(report)}`, '', ...table(metricRows(report.exactCode))] : ['Exact-code questions: none in this set']),
+    '',
+    ...(result.notFound.total ? [`Not found: ${share(result.notFound.passed, result.notFound.total)} (${cutoffText(result.notFound)})`, ''] : []),
+    `Voyage tokens: ${report.tokens}. ${depthText}`,
     '',
     result.text.replaceAll('\n', '<br>'),
     '',
-    '| Question | Result | Top 3 |',
+    '| Question | Result | Semantic top 3 |',
     '|---|---|---|',
-    ...report.rows.map((row) => `| ${row.id} | ${outcome(row, result.notFound)} | ${row.top.map((hit) => hitText(hit).replaceAll('|', '\\|')).join('<br>')} |`),
+    ...report.rows.map(
+      (row) =>
+        `| ${row.id}${row.exactCode ? ' (exact code)' : ''} | ${outcome(row, result.notFound)} | ${row.modes.semantic.top.map((hit) => hitText(hit).replaceAll('|', '\\|')).join('<br>')} |`,
+    ),
     '',
   ].join('\n');
 
