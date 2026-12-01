@@ -139,3 +139,36 @@ describe('bad calls', () => {
     expect(badChunk.isError).toBe(true);
   });
 });
+
+describe('read-only tools', () => {
+  const snapshot = async () => {
+    const tables = await fixture.db.query<{ name: string }>("select table_name as name from information_schema.tables where table_schema = 'public' order by table_name");
+    const rows: Record<string, string> = {};
+    for (const { name } of tables)
+      rows[name] = (await fixture.db.query<{ rows: string }>(`select coalesce(json_agg(t order by t::text), '[]')::text as rows from "${name}" t`))[0].rows;
+    return rows;
+  };
+
+  it('leaves every table unchanged after each of the four tools, the keyword fallback and the error paths', async () => {
+    const before = await snapshot();
+    expect(Object.keys(before)).toEqual(expect.arrayContaining(['chunks', 'documents', 'usage_windows']));
+    expect(JSON.parse(before.chunks).length).toBeGreaterThan(0);
+    const [chunk] = await fixture.db.query<{ id: string }>('select id::text as id from chunks order by id limit 1');
+    const failing: Embedder = async () => {
+      throw new Error('Voyage is down');
+    };
+    const calls: [ToolContext, string, unknown][] = [
+      [context(fixture.all), 'search_documents', { query: 'cancel a remittance transfer', k: 10 }],
+      [context(fixture.all, failing), 'search_documents', { query: 'cancel a remittance transfer' }],
+      [context(fixture.all), 'keyword_search', { terms: '1005.33 OR authentication', k: 10 }],
+      [context(fixture.all), 'read_neighbours', { chunk_id: chunk.id, before: 2, after: 2 }],
+      [context(fixture.all), 'list_documents', {}],
+      [context([fixture.ids['cancel.md']]), 'search_documents', { query: 'x', document_ids: [fixture.ids['settlement.md']] }],
+      [context(fixture.all), 'drop_tables', {}],
+    ];
+    for (const [ctx, name, input] of calls) {
+      await runTool(ctx, name, input);
+      expect(await snapshot(), name).toEqual(before);
+    }
+  });
+});

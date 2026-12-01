@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Embedder } from '../embed';
 import { fakeEmbedder } from '../fake-embedder';
 import { runAgent, type AgentEvent, type ModelCall, type ModelParams } from './loop';
+import { tools } from './tools';
 import { setup, type Fixture } from './test-setup';
 
 let fixture: Fixture;
@@ -60,6 +61,16 @@ beforeEach(async () => {
 });
 
 describe('runAgent', () => {
+  it('sends exactly the four read-only tools on every model call, the last round included', async () => {
+    const { model, calls } = scripted((so) => (so.length < 7 ? reply([toolUse(`t${so.length}`, 'list_documents', {})], 'tool_use') : reply([text('Done.')], 'end_turn')));
+    await run(model);
+    expect(calls.length).toBeGreaterThan(1);
+    for (const params of calls) {
+      expect(params.tools?.map((tool) => ('name' in tool ? tool.name : null))).toEqual(['search_documents', 'keyword_search', 'read_neighbours', 'list_documents']);
+      expect(params.tools).toEqual(tools);
+    }
+  });
+
   it('maps citations from either round through one global index and passes assistant turns back unchanged', async () => {
     const first = [text('Looking for cancellation rules.'), toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 3 })];
     const second = [toolUse('t2', 'keyword_search', { terms: '1005.33' })];
