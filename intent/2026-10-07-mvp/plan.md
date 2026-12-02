@@ -163,7 +163,7 @@ From nothing to the spec's four tables:
   - `npm run ingest:corpus`
   - `npm run eval`
 - **Before reporting done:** run lint, typecheck, test and build, and paste the output. Fix the code, not the test.
-- **Branches:** work on `m<N>-<slug>` or `fix/<slug>`, branched from `sandbox`. Push only with `git push -u origin <that branch>`, and open PRs into `sandbox`. Never push to `sandbox`, `qa` or `master`; never deploy. Since 2026-11-22 an agent may merge a PR into `sandbox` with a merge commit once Paul confirms that PR by number in words; since 2026-12-01 the same holds for PRs into `qa` and `master`, through `gh api` or the GitHub MCP merge tool.
+- **Branches:** work on `m<N>-<slug>` or `fix/<slug>`, branched from `sandbox`. Push only with `git push -u origin <that branch>`, and open PRs into `sandbox`. Never push to `sandbox`, `qa` or `master`; never deploy. Since 2026-11-22 an agent may merge a PR into `sandbox` with a merge commit once Paul confirms that PR by number in words; since 2026-12-01 the same holds for PRs into `qa` and `master`, through `gh api` or the GitHub MCP merge tool. Since 2026-12-02 a PR into `sandbox` needs no per-PR confirmation once the Claude review and the verifier have run, their fixes are pushed and every check is green.
 - **Migrations:** each change gets a new file, additive and safe for the code already deployed. Never edit an applied migration.
 - **SQL:** goes through `Db` only, with `$n` parameters.
 - **Secrets:** never read `.env`, `.env.local` or `.env.*.local`. `.env.local` holds Sandbox credentials only; QA and production credentials never come to this machine.
