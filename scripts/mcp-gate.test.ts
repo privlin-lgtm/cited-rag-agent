@@ -54,8 +54,6 @@ describe('mcp-gate', () => {
   });
 
   it.skipIf(!unix).each([
-    ['into qa', { base: 'qa' }],
-    ['into master', { base: 'master' }],
     ['that is closed', { state: 'closed' }],
     ['that is a draft', { draft: true }],
     ['from a fork', { fork: true }],
@@ -108,15 +106,14 @@ describe('mcp-gate', () => {
     expect(result.stdout).toBe('');
   });
 
-  it.skipIf(!unix)('asks Paul to confirm a merge commit into sandbox', () => {
-    const result = run('mcp__github__merge_pull_request', merge, openPr);
+  it.skipIf(!unix).each(['sandbox', 'qa', 'master'])('asks Paul to confirm a merge commit into %s', (base) => {
+    const result = run('mcp__github__merge_pull_request', merge, { ...openPr, base });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'ask',
-        permissionDecisionReason:
-          'Merge PR #70 into sandbox with a merge commit, pinned to head abc1234def000000000000000000000000000000? Approve only if you wrote "merge 70" for this PR and it had no newer commits than abc1234. Title: Fix things',
+        permissionDecisionReason: `Merge PR #70 into ${base} with a merge commit, pinned to head abc1234def000000000000000000000000000000? Approve only if you said in the thread that PR #70 may be merged and it had no newer commits than abc1234. Title: Fix things`,
       },
     });
   });
