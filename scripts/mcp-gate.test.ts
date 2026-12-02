@@ -113,7 +113,7 @@ describe('mcp-gate', () => {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'ask',
-        permissionDecisionReason: `Merge PR #70 into ${base} with a merge commit, pinned to head abc1234def000000000000000000000000000000? Approve only if you said in the thread that PR #70 may be merged and it had no newer commits than abc1234. Title: Fix things`,
+        permissionDecisionReason: `Merge PR #70 into ${base} with a merge commit, pinned to head abc1234def000000000000000000000000000000? ${base === 'sandbox' ? 'Approve if the Claude review and verifier ran, their fixes are in and every check is green at abc1234.' : 'Approve only if you said in the thread that PR #70 may be merged and it had no newer commits than abc1234.'} Title: Fix things`,
       },
     });
   });

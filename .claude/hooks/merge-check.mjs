@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
 export const mergeRule =
-  'An agent merges a PR in privlin-lgtm/cited-rag-agent only with a merge commit pinned to its head, after Paul writes in the thread that this PR may be merged.';
+  'An agent merges a PR in privlin-lgtm/cited-rag-agent only with a merge commit pinned to its head: into sandbox once it is reviewed, verified, fixed and green; into any other branch after Paul writes in the thread that this PR may be merged.';
 
 export const askToMerge = (number, sha) => {
   if (!Number.isInteger(number) || number < 1) throw new Error(`the PR number must be a positive integer. ${mergeRule}`);
@@ -24,7 +24,7 @@ export const askToMerge = (number, sha) => {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'ask',
-      permissionDecisionReason: `Merge PR #${number} into ${base} with a merge commit, pinned to head ${pr.head}? Approve only if you said in the thread that PR #${number} may be merged and it had no newer commits than ${pr.head.slice(0, 7)}. Title: ${String(pr.title).replace(/[\p{C}\p{Zl}\p{Zp}"]/gu, '').slice(0, 80)}`,
+      permissionDecisionReason: `Merge PR #${number} into ${base} with a merge commit, pinned to head ${pr.head}? ${base === 'sandbox' ? `Approve if the Claude review and verifier ran, their fixes are in and every check is green at ${pr.head.slice(0, 7)}.` : `Approve only if you said in the thread that PR #${number} may be merged and it had no newer commits than ${pr.head.slice(0, 7)}.`} Title: ${String(pr.title).replace(/[\p{C}\p{Zl}\p{Zp}"]/gu, '').slice(0, 80)}`,
     },
   });
 };
