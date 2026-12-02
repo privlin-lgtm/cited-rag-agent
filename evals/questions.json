@@ -14,7 +14,8 @@
   {
     "id": "strong-customer-authentication",
     "question": "What is strong customer authentication?",
-    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" }]
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" }],
+    "keywordTerms": "\"strong customer authentication\""
   },
   {
     "id": "mojaloop-transfer-phases",
@@ -133,7 +134,8 @@
       { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 40" },
       { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 52" },
       { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 74" }
-    ]
+    ],
+    "keywordTerms": "§ 1005.33(c)"
   },
   {
     "id": "code-1005-34-b-refund",
@@ -190,7 +192,8 @@
   {
     "id": "code-psd2-article-97-remote",
     "question": "What extra does Article 97(2) of PSD2 require of strong customer authentication for electronic remote payments?",
-    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }]
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }],
+    "keywordTerms": "\"Article 97\""
   },
   {
     "id": "code-psd2-article-71-notify",
@@ -250,6 +253,30 @@
       { "filename": "mojaloop/transfers-bounded-context.md", "locator": "§ Transfers BC › Use Cases › Perform Transfer - Duplicate POST (Resend)" },
       { "filename": "mojaloop/transfers-bounded-context.md", "locator": "§ Transfers BC › Non-Happy Path Use Case Variations › Perform Transfer - Duplicate POST (None Matching)" }
     ]
+  },
+  {
+    "id": "code-1005-32-b-1-certain-countries",
+    "question": "Under § 1005.32(b)(1), when may a provider give estimates for remittance transfers to certain countries?",
+    "expected": [
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 151–163" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 35" }
+    ],
+    "keywordTerms": "§ 1005.32(b)(1)"
+  },
+  {
+    "id": "term-durable-medium",
+    "question": "What does PSD2 mean by a durable medium?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" }],
+    "keywordTerms": "\"durable medium\""
+  },
+  {
+    "id": "two-sca-definition-and-when",
+    "question": "What is strong customer authentication, and in which situations must a payment service provider apply it?",
+    "expected": [
+      { "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" },
+      { "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }
+    ],
+    "passages": [[{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" }], [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }]]
   },
   {
     "id": "near-psd3-sca",

@@ -1,13 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { pgliteDb, type Db } from '../lib/db';
 import type { Question } from '../lib/evals';
 import { fakeEmbedder } from '../lib/fake-embedder';
 import { INGEST_VERSION, ingestDocument } from '../lib/ingest';
 import { makePdf } from '../lib/test-pdf';
-import { assertFresh, consoleText, corpusState, loadThreshold, markdown, runEval, thresholdSchema, verdict, type EvalReport, type EvalRow } from './eval';
+import { assertFresh, consoleText, corpusState, loadThreshold, markdown, runEval, thresholdSchema, traceFileName, verdict, writeTrace, type EvalReport, type EvalRow, type Trace, type TraceEntry } from './eval';
 import { migrate } from './migrate';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -167,6 +170,111 @@ describe('runEval scores keyword search and RRF beside semantic search', () => {
   });
 });
 
+describe('exact-term and multi-passage checks', () => {
+  it("ranks keyword_search with a question's keyword terms, and scores semantic and those terms over those questions only", async () => {
+    const report = await runEval(
+      db,
+      fakeEmbedder,
+      [
+        { ...question('exact', `${words('pb')} pa1`, ['rules.pdf', 'p. 1']), keywordTerms: 'pa1' },
+        { ...question('exact-miss', words('pb'), ['rules.pdf', 'p. 2']), keywordTerms: 'nothingmatches' },
+        question('plain', words('pc'), ['rules.pdf', 'p. 3']),
+      ],
+      documents,
+    );
+    const [exact, miss, plain] = report.rows;
+    expect(exact.terms).toMatchObject({ terms: 'pa1', rank: 1 });
+    expect(exact.terms!.top[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1' });
+    expect(exact.modes.semantic.rank).toBe(2);
+    expect(miss.terms).toEqual({ terms: 'nothingmatches', rank: null, top: [] });
+    expect(plain).not.toHaveProperty('terms');
+    expect(report.terms).toEqual({ semantic: { total: 2, hit1: 1, hit3: 2, hit5: 2, mrr: 0.75 }, keyword: { total: 2, hit1: 1, hit3: 1, hit5: 1, mrr: 0.5 } });
+    expect(report.scores.semantic.total).toBe(3);
+  });
+
+  it('marks a question with passages as found only when every passage is in the semantic top 5', async () => {
+    const report = await runEval(
+      db,
+      fakeEmbedder,
+      [
+        { ...question('both', `${words('pb')} ma1`, ['rules.pdf', 'p. 2'], ['phases.md', '§ Transfers › Phases']), passages: [[{ filename: 'rules.pdf', locator: 'p. 2' }], [{ filename: 'phases.md', locator: '§ Transfers › Phases' }]] },
+        { ...question('one-missing', words('pb'), ['rules.pdf', 'p. 2'], ['rules.pdf', 'p. 99']), passages: [[{ filename: 'rules.pdf', locator: 'p. 2' }], [{ filename: 'rules.pdf', locator: 'p. 99' }]] },
+        question('plain', words('pc'), ['rules.pdf', 'p. 3']),
+      ],
+      documents,
+    );
+    expect(report.rows.map(({ allPassages }) => allPassages)).toEqual([true, false, undefined]);
+    expect(report.passages).toEqual({ found: 1, total: 2 });
+  });
+
+  it('leaves the keyword-terms and passages summaries out when no question asks for them', async () => {
+    const report = await runEval(db, fakeEmbedder, [question('plain', words('pc'), ['rules.pdf', 'p. 3'])], documents);
+    expect(report).not.toHaveProperty('terms');
+    expect(report).not.toHaveProperty('passages');
+  });
+});
+
+describe('the trace', () => {
+  it('hands one entry per question to onTrace, in order, with the top 10 hits of each mode and of the keyword terms, with chunk text', async () => {
+    const entries: TraceEntry[] = [];
+    const report = await runEval(
+      db,
+      fakeEmbedder,
+      [{ ...question('exact', words('pa'), ['rules.pdf', 'p. 1']), keywordTerms: 'pa1' }, notCovered('outside', words('zz'))],
+      documents,
+      (entry) => entries.push(entry),
+    );
+    expect(entries.map(({ id, query, notCovered: kind }) => [id, query, kind])).toEqual([
+      ['exact', words('pa'), null],
+      ['outside', words('zz'), 'out-of-corpus'],
+    ]);
+    const [exact, outside] = entries;
+    expect(exact.modes.semantic.length).toBeGreaterThan(3);
+    expect(exact.modes.semantic.length).toBeLessThanOrEqual(10);
+    expect(exact.modes.semantic[0]).toEqual({ chunkId: expect.stringMatching(/^\d+$/), filename: 'rules.pdf', locator: 'p. 1', score: report.rows[0].topScore, text: words('pa') });
+    expect(exact.modes.keyword[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1', text: words('pa') });
+    expect(exact.modes.rrf[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1' });
+    expect(exact.terms!.terms).toBe('pa1');
+    expect(exact.terms!.hits[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1', text: words('pa') });
+    expect(outside).not.toHaveProperty('terms');
+    const chunkIds = await db.query<{ id: string }>('select id::text as id from chunks');
+    expect(chunkIds.map(({ id }) => id)).toEqual(expect.arrayContaining(exact.modes.semantic.map(({ chunkId }) => chunkId)));
+  });
+
+  it('runs without a trace callback', async () => {
+    await expect(runEval(db, fakeEmbedder, [question('a', words('pa'), ['rules.pdf', 'p. 1'])], documents)).resolves.toBeDefined();
+  });
+
+  it('names the file after the run time with no colons or dots before .json', () => {
+    expect(traceFileName(new Date('2026-12-01T11:38:39.123Z'))).toBe('eval-2026-12-01T11-38-39-123Z.json');
+  });
+
+  it('writes the trace as JSON into the directory, creating it, and returns the file', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'eval-trace-'));
+    try {
+      const dir = pathToFileURL(join(parent, 'traces', 'nested') + '/');
+      const trace: Trace = {
+        createdAt: '2026-12-01T11:38:39.123Z',
+        model: 'voyage-4',
+        k: 10,
+        tokens: 7,
+        questions: [{ id: 'a', query: 'q', notCovered: null, modes: { semantic: [{ chunkId: '1', filename: 'a.pdf', locator: 'p. 1', score: 0.5, text: 'x' }], keyword: [], rrf: [] } }],
+      };
+      const file = await writeTrace(trace, dir);
+      expect(fileURLToPath(file)).toBe(join(parent, 'traces', 'nested', 'eval-2026-12-01T11-38-39-123Z.json'));
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(trace);
+      expect(await readdir(fileURLToPath(dir))).toEqual(['eval-2026-12-01T11-38-39-123Z.json']);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('is git-ignored', () => {
+    const result = spawnSync('git', ['check-ignore', '-q', 'evals/traces/eval-2026-12-01T11-38-39-123Z.json'], { cwd: root });
+    expect(result.status).toBe(0);
+  });
+});
+
 describe('the stale-data check', () => {
   const ask = [question('a', words('pa'), ['rules.pdf', 'p. 1'])];
 
@@ -307,6 +415,26 @@ describe('the report', () => {
     expect(text).toMatch(/not found\s+0\/1 \(0%\) \(top score < 0\.500, suggested cutoff\)/);
     expect(text).toMatch(/Voyage tokens\s+42/);
     expect(text.endsWith('verdict line\nsecond line')).toBe(true);
+  });
+
+  it('prints the keyword-terms rank and hits, the passages result and their summary lines when present', () => {
+    const extended: EvalReport = {
+      ...report,
+      rows: [{ ...report.rows[0], terms: { terms: '"durable medium"', rank: 2, top: [hit] }, allPassages: false }, ...report.rows.slice(1)],
+      terms: { semantic: { total: 1, hit1: 1, hit3: 1, hit5: 1, mrr: 1 }, keyword: { total: 1, hit1: 0, hit3: 1, hit5: 1, mrr: 0.5 } },
+      passages: { found: 0, total: 1 },
+    };
+    const text = consoleText(extended, verdictResult);
+    expect(text).toContain('rrf rank 2 · doc recall 1.00; keyword_search terms rank 2; not all passages in semantic top 5');
+    expect(text).toContain('  keyword_search "\\"durable medium\\""\n    1. a.pdf · p. 1 · 0.500');
+    expect(text).toContain('Questions with keyword terms (1): semantic hit@1 1/1 (100%) · hit@5 1/1 (100%) · MRR 1.000');
+    expect(text).toContain('Questions with keyword terms (1): keyword_search terms hit@1 0/1 (0%) · hit@5 1/1 (100%) · MRR 0.500');
+    expect(text).toContain('All passages in semantic top 5: 0/1 (0%)');
+    const table = markdown(extended, verdictResult);
+    expect(table).toContain('Questions with keyword terms (1): keyword_search terms hit@1 0/1 (0%) · hit@5 1/1 (100%) · MRR 0.500');
+    expect(table).toContain('All passages in semantic top 5: 0/1 (0%)');
+    expect(table).toContain('keyword_search terms rank 2; not all passages in semantic top 5 |');
+    expect(consoleText(report, verdictResult)).not.toMatch(/keyword terms|keyword_search|passages/);
   });
 
   it('prints only the semantic hits under a not-covered question', () => {

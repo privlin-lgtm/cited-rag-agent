@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadManifest, readCorpusFile } from './corpus';
 import { readFile } from 'node:fs/promises';
-import { docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, pairMatches, questionsSchema, rrf, scoreRanks, type Pair, type Question } from './evals';
+import { allPassagesFound, docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, pairMatches, questionsSchema, rrf, scoreRanks, type Pair, type Question } from './evals';
 import { chunkParts } from './ingest/chunk';
 import { extract } from './ingest/extract';
 
@@ -68,6 +68,25 @@ describe('the question schema', () => {
   it('rejects unknown fields', () => {
     expect(questionsSchema.safeParse([{ ...base, expected: [pair('a.pdf', 'p. 1')], answer: 'x' }]).success).toBe(false);
   });
+
+  it('takes optional keyword terms of 1 to 200 characters on an answerable question only', () => {
+    const expected = [pair('a.pdf', 'p. 1')];
+    expect(questionsSchema.safeParse([{ ...base, expected, keywordTerms: '§ 1005.33(c)' }]).success).toBe(true);
+    expect(questionsSchema.safeParse([{ ...base, expected, keywordTerms: '' }]).success).toBe(false);
+    expect(questionsSchema.safeParse([{ ...base, expected, keywordTerms: 'x'.repeat(201) }]).success).toBe(false);
+    expect(questionsSchema.safeParse([{ ...base, notCovered: 'near-miss', expected: [], keywordTerms: 'x' }]).success).toBe(false);
+  });
+
+  it('takes two or more passage groups whose pairs are all expected pairs', () => {
+    const expected = [pair('a.pdf', 'p. 1'), pair('a.pdf', 'p. 2')];
+    expect(questionsSchema.safeParse([{ ...base, expected, passages: [[pair('a.pdf', 'p. 1')], [pair('a.pdf', 'p. 2')]] }]).success).toBe(true);
+    expect(questionsSchema.safeParse([{ ...base, expected, passages: [[pair('a.pdf', 'p. 1')]] }]).success).toBe(false);
+    expect(questionsSchema.safeParse([{ ...base, expected, passages: [[pair('a.pdf', 'p. 1')], []] }]).success).toBe(false);
+    const parsed = questionsSchema.safeParse([{ ...base, expected, passages: [[pair('a.pdf', 'p. 1')], [pair('a.pdf', 'p. 3')]] }]);
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0].message).toBe('every pair in passages must also be in expected');
+    expect(questionsSchema.safeParse([{ ...base, notCovered: 'near-miss', expected: [], passages: [[pair('a.pdf', 'p. 1')], [pair('a.pdf', 'p. 2')]] }]).success).toBe(false);
+  });
 });
 
 describe('document recall and the not-found rule', () => {
@@ -77,6 +96,14 @@ describe('document recall and the not-found rule', () => {
     expect(docRecall(hits, [pair('a.pdf', 'p. 9'), pair('d.pdf', 'p. 1')])).toBe(0.5);
     expect(docRecall(hits, [pair('d.pdf', 'p. 1')], 6)).toBe(1);
     expect(docRecall(hits, [pair('e.pdf', 'p. 1')])).toBe(0);
+  });
+
+  it('finds all passages only when every group has a matching hit in the top n', () => {
+    const hits = [pair('a.pdf', 'p. 1'), pair('b.md', '§ X › Y'), pair('a.pdf', 'p. 2'), pair('c.txt', 'lines 1–2'), pair('a.pdf', 'p. 3'), pair('a.pdf', 'p. 9')];
+    expect(allPassagesFound(hits, [[pair('a.pdf', 'p. 2')], [pair('b.md', '§ X')]])).toBe(true);
+    expect(allPassagesFound(hits, [[pair('a.pdf', 'p. 7'), pair('c.txt', 'lines 2–4')], [pair('a.pdf', 'p. 3')]])).toBe(true);
+    expect(allPassagesFound(hits, [[pair('a.pdf', 'p. 1')], [pair('a.pdf', 'p. 9')]])).toBe(false);
+    expect(allPassagesFound(hits, [[pair('a.pdf', 'p. 1')], [pair('a.pdf', 'p. 9')]], 6)).toBe(true);
   });
 
   it('passes a not-covered question when its top score is below the cutoff or nothing came back', () => {
@@ -104,9 +131,9 @@ describe('the committed question set', () => {
     }
   }, 120_000);
 
-  it('holds 38 to 45 questions with unique ids', () => {
+  it('holds 38 to 50 questions with unique ids', () => {
     expect(questions.length).toBeGreaterThanOrEqual(38);
-    expect(questions.length).toBeLessThanOrEqual(45);
+    expect(questions.length).toBeLessThanOrEqual(50);
     expect(new Set(questions.map(({ id }) => id)).size).toBe(questions.length);
   });
 
@@ -119,6 +146,14 @@ describe('the committed question set', () => {
   it('has at least 8 exact-code questions that name a CFR section or a PSD2 article', () => {
     const code = questions.filter(({ question, expected }) => expected.length && /§ ?\d{4}\.\d+|\b\d{4}\.\d{2}\(|\bArticle \d+/.test(question));
     expect(code.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('has exact-term questions with keyword terms, including a CFR paragraph and a quoted defined term, and a two-passage question', () => {
+    const terms = questions.flatMap((question) => ('keywordTerms' in question && question.keywordTerms ? [question.keywordTerms] : []));
+    expect(terms.length).toBeGreaterThanOrEqual(3);
+    expect(terms).toContain('§ 1005.32(b)(1)');
+    expect(terms).toContain('"durable medium"');
+    expect(questions.filter((question) => 'passages' in question && question.passages).length).toBeGreaterThanOrEqual(1);
   });
 
   it('has at least 4 near-miss and 4 out-of-corpus questions', () => {

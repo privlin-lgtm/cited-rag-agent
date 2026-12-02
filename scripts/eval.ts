@@ -1,12 +1,12 @@
 import { appendFileSync, existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { loadManifest } from '../lib/corpus';
 import { postgresDb, type Db } from '../lib/db';
-import { createEmbedder, type Embedder } from '../lib/embed';
+import { createEmbedder, EMBEDDING_MODEL, type Embedder } from '../lib/embed';
 import { orQuery } from '../lib/agent/tools';
-import { docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, rrf, scoreRanks, type Question } from '../lib/evals';
+import { allPassagesFound, docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, rrf, scoreRanks, type Question } from '../lib/evals';
 import { INGEST_VERSION } from '../lib/ingest';
 import { keywordSearch, semanticSearch, type Hit } from '../lib/search';
 
@@ -15,6 +15,7 @@ const DEPTH = 20;
 const TOP = 3;
 const RRF_K = 60;
 const thresholdUrl = new URL('../evals/threshold.json', import.meta.url);
+export const TRACE_DIR = new URL('../evals/traces/', import.meta.url);
 
 export const thresholdSchema = z.object({
   hitAt5: z.number().int().nonnegative(),
@@ -40,9 +41,23 @@ export type EvalRow = {
   exactCode: boolean;
   topScore: number | null;
   modes: Record<Mode, ModeResult>;
+  terms?: { terms: string; rank: number | null; top: Hit[] };
+  allPassages?: boolean;
 };
 export type Score = ReturnType<typeof scoreRows>;
-export type EvalReport = { rows: EvalRow[]; scores: Record<Mode, Score>; exactCode: Record<Mode, Score> | null; suggestedCutoff: number | null; tokens: number };
+type RankScore = ReturnType<typeof scoreRanks>;
+export type EvalReport = {
+  rows: EvalRow[];
+  scores: Record<Mode, Score>;
+  exactCode: Record<Mode, Score> | null;
+  suggestedCutoff: number | null;
+  tokens: number;
+  terms?: { semantic: RankScore; keyword: RankScore };
+  passages?: { found: number; total: number };
+};
+export type TraceHit = { chunkId: string; filename: string; locator: string; score: number; text: string };
+export type TraceEntry = { id: string; query: string; notCovered: EvalRow['notCovered']; modes: Record<Mode, TraceHit[]>; terms?: { terms: string; hits: TraceHit[] } };
+export type Trace = { createdAt: string; model: string; k: number; tokens: number; questions: TraceEntry[] };
 export type Verdict = { code: number; text: string; notFound: { passed: number; total: number; cutoff: number | null; source: 'threshold' | 'suggested' | null } };
 export type CorpusState = Awaited<ReturnType<typeof corpusState>>;
 
@@ -73,11 +88,14 @@ export const assertFresh = (state: CorpusState, documents: { filename: string; s
   if (problems.length) throw new Error(`The database does not match the manifest at ingest version ${INGEST_VERSION}; run npm run ingest:corpus.\n${problems.join('\n')}`);
 };
 
+const traceHits = (hits: Hit[]): TraceHit[] => hits.map(({ id, filename, locator, score, content }) => ({ chunkId: id, filename, locator, score, text: content }));
+
 export const runEval = async (
   db: Db,
   embed: Embedder,
   questions: Question[],
   documents: { filename: string; sha256: string }[],
+  onTrace?: (entry: TraceEntry) => void,
 ): Promise<EvalReport> => {
   const state = await corpusState(db);
   assertFresh(state, documents);
@@ -98,10 +116,31 @@ export const runEval = async (
         return [mode, { rank: notCovered ? null : firstMatchRank(hits, item.expected), docRecall: notCovered ? null : docRecall(hits, item.expected), top: hits.slice(0, TOP) }];
       }),
     ) as Record<Mode, ModeResult>;
-    rows.push({ id: item.id, question: item.question, notCovered, exactCode: isExactCode(item.question), topScore: semantic[0]?.score ?? null, modes });
+    const terms = 'keywordTerms' in item ? item.keywordTerms : undefined;
+    const passages = 'passages' in item ? item.passages : undefined;
+    const termHits = terms ? await keywordSearch(db, terms, { k: K, documentIds }) : null;
+    rows.push({
+      id: item.id,
+      question: item.question,
+      notCovered,
+      exactCode: isExactCode(item.question),
+      topScore: semantic[0]?.score ?? null,
+      modes,
+      ...(terms && termHits ? { terms: { terms, rank: firstMatchRank(termHits, item.expected), top: termHits.slice(0, TOP) } } : {}),
+      ...(passages ? { allPassages: allPassagesFound(semantic, passages) } : {}),
+    });
+    onTrace?.({
+      id: item.id,
+      query: item.question,
+      notCovered,
+      modes: Object.fromEntries(MODES.map((mode) => [mode, traceHits(ranked[mode].slice(0, K))])) as Record<Mode, TraceHit[]>,
+      ...(terms && termHits ? { terms: { terms, hits: traceHits(termHits) } } : {}),
+    });
   }
   const answerable = rows.filter(({ notCovered }) => !notCovered);
   const exact = answerable.filter(({ exactCode }) => exactCode);
+  const withTerms = answerable.filter(({ terms }) => terms);
+  const multi = answerable.filter(({ allPassages }) => allPassages !== undefined);
   const found = answerable.filter(({ modes }) => modes.semantic.rank !== null && modes.semantic.rank <= 5).map(({ topScore }) => topScore!);
   return {
     rows,
@@ -109,7 +148,20 @@ export const runEval = async (
     exactCode: exact.length ? scoreModes(exact) : null,
     suggestedCutoff: found.length ? Math.min(...found) : null,
     tokens,
+    ...(withTerms.length
+      ? { terms: { semantic: scoreRanks(withTerms.map(({ modes }) => modes.semantic.rank)), keyword: scoreRanks(withTerms.map(({ terms }) => terms!.rank)) } }
+      : {}),
+    ...(multi.length ? { passages: { found: multi.filter(({ allPassages }) => allPassages).length, total: multi.length } } : {}),
   };
+};
+
+export const traceFileName = (date: Date) => `eval-${date.toISOString().replace(/[:.]/g, '-')}.json`;
+
+export const writeTrace = async (trace: Trace, dir: URL = TRACE_DIR) => {
+  await mkdir(dir, { recursive: true });
+  const file = new URL(traceFileName(new Date(trace.createdAt)), dir);
+  await writeFile(file, `${JSON.stringify(trace, null, 2)}\n`);
+  return file;
 };
 
 export const verdict = ({ rows, scores: { semantic: score }, suggestedCutoff }: EvalReport, threshold: Threshold | null): Verdict => {
@@ -153,8 +205,22 @@ const pad = (cells: string[]) => cells.map((cell, i) => cell.padEnd(i ? 12 : 14)
 const rankText = ({ rank, docRecall: recall }: ModeResult) => `${rank === null ? 'miss' : `rank ${rank}`} · doc recall ${recall!.toFixed(2)}`;
 const notFoundText = ({ notCovered, topScore }: EvalRow, { cutoff }: Verdict['notFound']) =>
   `not covered (${notCovered}) · top ${topScore === null ? 'none' : topScore.toFixed(3)}${cutoff === null ? '' : notFoundPasses(topScore, cutoff) ? ' · pass' : ' · fail'}`;
+const extrasText = ({ terms, allPassages }: EvalRow) => [
+  ...(terms ? [`keyword_search terms ${terms.rank === null ? 'miss' : `rank ${terms.rank}`}`] : []),
+  ...(allPassages === undefined ? [] : [allPassages ? 'all passages in semantic top 5' : 'not all passages in semantic top 5']),
+];
 const outcome = (row: EvalRow, notFound: Verdict['notFound']) =>
-  row.notCovered ? notFoundText(row, notFound) : MODES.map((mode) => `${mode} ${rankText(row.modes[mode])}`).join('; ');
+  row.notCovered ? notFoundText(row, notFound) : [...MODES.map((mode) => `${mode} ${rankText(row.modes[mode])}`), ...extrasText(row)].join('; ');
+const rankScoreText = (score: RankScore) => `hit@1 ${share(score.hit1, score.total)} · hit@5 ${share(score.hit5, score.total)} · MRR ${score.mrr.toFixed(3)}`;
+const extraLines = ({ terms, passages }: EvalReport) => [
+  ...(terms
+    ? [
+        `Questions with keyword terms (${terms.semantic.total}): semantic ${rankScoreText(terms.semantic)}`,
+        `Questions with keyword terms (${terms.keyword.total}): keyword_search terms ${rankScoreText(terms.keyword)}`,
+      ]
+    : []),
+  ...(passages ? [`All passages in semantic top 5: ${share(passages.found, passages.total)}`] : []),
+];
 const notFoundLine = ({ notFound }: Verdict) => (notFound.total ? [`not found      ${share(notFound.passed, notFound.total)} (${cutoffText(notFound)})`] : []);
 const depthText = `Semantic as the app runs it (k=${K}); keyword and RRF from the top ${DEPTH} of each search, RRF k=${RRF_K}; ranks scored over the top ${K}. Hit@5 and not-found thresholds apply to semantic.`;
 
@@ -163,6 +229,7 @@ export const consoleText = (report: EvalReport, result: Verdict) =>
     ...report.rows.flatMap((row) => [
       `${row.id}${row.exactCode ? ' [exact code]' : ''}   ${outcome(row, result.notFound)}`,
       ...(row.notCovered ? (['semantic'] as const) : MODES).flatMap((mode) => [`  ${mode}`, ...row.modes[mode].top.map((hit, i) => `    ${i + 1}. ${hitText(hit)}`)]),
+      ...(row.terms ? [`  keyword_search ${JSON.stringify(row.terms.terms)}`, ...row.terms.top.map((hit, i) => `    ${i + 1}. ${hitText(hit)}`)] : []),
     ]),
     '',
     pad(header),
@@ -170,6 +237,7 @@ export const consoleText = (report: EvalReport, result: Verdict) =>
     '',
     report.exactCode ? [exactTitle(report), pad(header), ...metricRows(report.exactCode).map(pad)].join('\n') : 'Exact-code questions: none in this set',
     '',
+    ...(extraLines(report).length ? [...extraLines(report), ''] : []),
     ...notFoundLine(result),
     `Voyage tokens  ${report.tokens}`,
     depthText,
@@ -186,6 +254,7 @@ export const markdown = (report: EvalReport, result: Verdict) =>
     '',
     ...(report.exactCode ? [`#### ${exactTitle(report)}`, '', ...table(metricRows(report.exactCode))] : ['Exact-code questions: none in this set']),
     '',
+    ...extraLines(report).flatMap((line) => [line, '']),
     ...(result.notFound.total ? [`Not found: ${share(result.notFound.passed, result.notFound.total)} (${cutoffText(result.notFound)})`, ''] : []),
     `Voyage tokens: ${report.tokens}. ${depthText}`,
     '',
@@ -206,14 +275,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} missing or empty`);
     process.exit(1);
   }
+  const trace = process.argv.includes('--trace') ? ([] as TraceEntry[]) : null;
   const report = await runEval(
     postgresDb(process.env.DATABASE_URL!),
     createEmbedder({ apiKey: process.env.VOYAGE_API_KEY! }),
     await loadQuestions(),
     (await loadManifest()).documents,
+    trace ? (entry) => trace.push(entry) : undefined,
   );
   const result = verdict(report, await loadThreshold());
   console.log(consoleText(report, result));
+  if (trace) {
+    const file = await writeTrace({ createdAt: new Date().toISOString(), model: EMBEDDING_MODEL, k: K, tokens: report.tokens, questions: trace });
+    console.log(`trace written to ${fileURLToPath(file)}`);
+  }
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown(report, result));
   process.exit(result.code);
 }
