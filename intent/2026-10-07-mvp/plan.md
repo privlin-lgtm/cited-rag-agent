@@ -117,7 +117,7 @@ From nothing to the spec's four tables:
   - The 5-minute demo has been rehearsed once end to end.
 - **Snippet PR:**
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
-  - Tests show a cited sentence opening with "This", "It", "However", "these", "For example", bold Markdown or a list marker getting the sentence before it greyed and outside the highlight; no lead-in for a sentence that opens on its own, for "Items" or "Thistle", at the start of the chunk, or when the sentence before is cited; `…` for each left-out run; and the whole chunk with no toggle when every block or none is cited.
+  - Tests show a cited sentence opening with "This", "It", "However", "these", "For example", bold Markdown, a link, or a `-`, `+`, `1.` or `a)` list marker getting the sentence before it greyed and outside the highlight; no lead-in for a sentence that opens on its own, for "Items", "Thistle", "IT", "THIS", "So-called" or "And/or", at the start of the chunk, or when the sentence before is cited; one `…` for each left-out run; the shortened text hidden while the whole passage is open; and the whole chunk with no toggle when every block or none is cited.
   - `lib/agent/citations.ts` and its tests are unchanged.
 
 ## Risks

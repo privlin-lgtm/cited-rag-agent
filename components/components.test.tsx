@@ -238,7 +238,7 @@ describe('ExcerptsPanel', () => {
   });
 
   const LEAD = '<span class="text-zinc-500 dark:text-zinc-400">';
-  const GAP = '<span class="text-zinc-400 dark:text-zinc-500">… </span>';
+  const GAP = '<span class="select-none text-zinc-500 dark:text-zinc-400">… </span>';
   const shown = (file: string, cited: boolean[], texts: string[]) => {
     const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt(file, texts.map((text, i) => ({ text, cited: cited[i] })))]} noAnswer={false} />);
     const [snippet, whole = ''] = html.split('<details');
@@ -262,7 +262,8 @@ describe('ExcerptsPanel', () => {
     const { snippet } = shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Members pay no fee.', RULE[3]]);
     expect(snippet).not.toContain(LEAD);
     expect(snippet).not.toContain('A transfer fee');
-    expect(snippet.startsWith('<section') && snippet.includes(`${GAP}<mark`)).toBe(true);
+    expect(snippet).toContain(`<p class="leading-relaxed text-zinc-700 dark:text-zinc-300 [:has(&gt;details[open])&gt;&amp;]:hidden">${GAP}<mark`);
+    expect(snippet.split(GAP)).toHaveLength(3);
   });
 
   it.each([
@@ -272,6 +273,11 @@ describe('ExcerptsPanel', () => {
     ['For example', 'For example, a $50 transfer costs $5.'],
     ['bold Markdown', '**However**, members pay nothing.'],
     ['a list marker', '- They are refunded in full.'],
+    ['a numbered list marker', '1. This applies to cards.'],
+    ['a lettered list marker', 'a) It ends on the 10th.'],
+    ['a plus list marker', '+ Such transfers are free.'],
+    ['a link', '[This section](#fees) applies.'],
+    ['an apostrophe', "It's capped at $10."],
   ])('treats a sentence opening with %s as needing its lead-in', (_, text) => {
     const { snippet } = shown('rule.md', [false, false, true, false], [RULE[0], RULE[1], text, RULE[3]]);
     expect(snippet).toContain(`${LEAD}A transfer fee is $5. </span><mark`);
@@ -279,13 +285,14 @@ describe('ExcerptsPanel', () => {
 
   it('does not take a word that only starts with one of those words as a lead-in cue', () => {
     expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Items over $500 need approval.', RULE[3]]).snippet).not.toContain(LEAD);
-    expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Thistle Bank charges $5.', RULE[3]]).snippet).not.toContain(LEAD);
+    for (const text of ['Thistle Bank charges $5.', 'IT systems must log access.', 'So-called push payments are covered.', 'THIS PART applies.', 'And/or both apply.'])
+      expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], text, RULE[3]]).snippet).not.toContain(LEAD);
   });
 
   it('adds no lead-in at the start of the chunk or when the sentence before is cited too', () => {
     const first = shown('rule.txt', [true, false, false, false], ['This fee is waived.', ...RULE.slice(1)]).snippet;
     expect(first).not.toContain(LEAD);
-    expect(first).toContain('<p class="leading-relaxed text-zinc-700 dark:text-zinc-300"><mark');
+    expect(first).toContain('[:has(&gt;details[open])&gt;&amp;]:hidden"><mark');
     const both = shown('rule.txt', [false, true, true, false], RULE).snippet;
     expect(both).not.toContain(LEAD);
     expect(both.match(/<mark /g)).toHaveLength(2);

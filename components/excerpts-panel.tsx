@@ -3,8 +3,16 @@ import { inlineMarkdown } from '../lib/inline-markdown';
 import type { CitationsEvent } from '../lib/run-state';
 import { Badge } from './ui/badge';
 
-const DANGLING =
-  /^[\s#>*_"'“‘(•-]*(?:this|these|that|those|it|its|they|them|their|such|however|but|and|or|so|also|then|thus|hence|therefore|moreover|furthermore|nevertheless|nonetheless|otherwise|instead|yet|consequently|accordingly|likewise|similarly|additionally|he|she|for example|for instance|in addition|in this case|in that case|as a result|if so|if not|even so|by contrast|in contrast|on the other hand)\b/i;
+const DANGLING = new RegExp(
+  `^(?:[\\s#>*_"'“‘(\\[\`•+-]|\\d{1,3}[.)]\\s|[a-z][.)]\\s)*(?:${[
+    'this', 'these', 'that', 'those', 'it', 'its', 'they', 'them', 'their', 'such', 'however', 'but', 'and', 'so', 'also', 'then', 'thus', 'hence',
+    'therefore', 'moreover', 'furthermore', 'nevertheless', 'nonetheless', 'otherwise', 'instead', 'consequently', 'accordingly', 'likewise',
+    'similarly', 'additionally', 'for example', 'for instance', 'in addition', 'in this case', 'in that case', 'as a result', 'if so', 'if not',
+    'even so', 'by contrast', 'in contrast', 'on the other hand',
+  ]
+    .map((cue) => `[${cue[0]}${cue[0].toUpperCase()}]${cue.slice(1)}`)
+    .join('|')})(?![\\w/-])`,
+);
 const MARK = 'rounded bg-yellow-200 px-0.5 text-zinc-900 dark:bg-yellow-500/40 dark:text-zinc-50';
 
 const Rendered = ({ text }: { text: string }) =>
@@ -69,7 +77,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
                 ]
               : i === 0 || kinds[i - 1] !== 'hidden'
                 ? [
-                    <span key={i} className="text-zinc-400 dark:text-zinc-500">
+                    <span key={i} className="select-none text-zinc-500 dark:text-zinc-400">
                       …{' '}
                     </span>,
                   ]
@@ -89,7 +97,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
             </header>
             {short ? (
               <>
-                <p className="leading-relaxed text-zinc-700 dark:text-zinc-300">{snippet}</p>
+                <p className="leading-relaxed text-zinc-700 dark:text-zinc-300 [:has(>details[open])>&]:hidden">{snippet}</p>
                 <details className="group mt-2">
                   <summary className="cursor-pointer text-xs text-indigo-700 dark:text-indigo-300">
                     <span className="group-open:hidden">Show whole passage</span>
