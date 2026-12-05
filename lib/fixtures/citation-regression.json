@@ -79,7 +79,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Except as provided in § 1005.36(c), a remittance transfer provider shall comply with the requirements of this section with respect to any oral or written request to cancel a remittance transfer from the sender that is received by the provider no later than 30 minutes after the sender makes payment in connection with the remittance transfer if: (1) The request to cancel enables the provider to identify the sender's name and address or telephone number and the particular transfer to be cancelled; and (2) The transferred funds have not been picked up by the designated recipient or deposited into an account of the designated recipient.",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -94,7 +94,7 @@
             {
               "type": "search_result_location",
               "cited_text": "A remittance transfer provider shall refund, at no additional cost to the sender, the total amount of funds provided by the sender in connection with a remittance transfer, including any fees and, to the extent not prohibited by law, taxes imposed in connection with the remittance transfer, within three business days of receiving a sender's request to cancel the remittance transfer.",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 12,
@@ -159,7 +159,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Effective July 21, 2020, entities that send 500 or fewer remittance transfers in the prior and current calendar years do not qualify as remittance transfer providers under the Remittance Transfer Rule and thus are not subject to it.",
-              "source": "chunk:11",
+              "source": "chunk:56",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 8",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -174,7 +174,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Prior to July 21, 2020, the Remittance Transfer Rule set the normal course of business safe harbor threshold at 100 remittance transfers annually. This means that prior to July 21, 2020, if an entity provided 100 or fewer remittance transfers in the previous calendar year and provided 100 or fewer remittance transfers in the current calendar year, that entity was not considered by the Rule to be providing remittance transfers in the normal course of its business (i.e., the entity was not a remittance transfer provider under the Rule).",
-              "source": "chunk:26",
+              "source": "chunk:71",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 15",
               "search_result_index": 1,
               "start_block_index": 5,
@@ -244,7 +244,7 @@
             {
               "type": "search_result_location",
               "cited_text": "These are as follows: - Multilateral deferred net settlement - Bilateral deferred net settlement - Immediate gross settlement",
-              "source": "chunk:3",
+              "source": "chunk:131",
               "title": "mojaloop/settlement-basic-concepts.md · § Basic concepts › Settlement model",
               "search_result_index": 0,
               "start_block_index": 4,
@@ -259,7 +259,7 @@
             {
               "type": "search_result_location",
               "cited_text": "At present, Mojaloop only supports immediate gross settlements.",
-              "source": "chunk:3",
+              "source": "chunk:131",
               "title": "mojaloop/settlement-basic-concepts.md · § Basic concepts › Settlement model",
               "search_result_index": 0,
               "start_block_index": 14,
@@ -274,7 +274,7 @@
             {
               "type": "search_result_location",
               "cited_text": "However, Mojaloop supports more than one settlement model for a single scheme. This allows, for instance, a scheme to define different settlement models for different currencies, or for different ledger account types.",
-              "source": "chunk:4",
+              "source": "chunk:132",
               "title": "mojaloop/settlement-basic-concepts.md · § Basic concepts › Settlement model",
               "search_result_index": 1,
               "start_block_index": 4,
@@ -361,7 +361,7 @@
             {
               "type": "search_result_location",
               "cited_text": "(i) Is received by the remittance transfer provider no later than 180 days after the disclosed date of availability of the remittance transfer;",
-              "source": "chunk:28",
+              "source": "chunk:29",
               "title": "regulation-e-subpart-b.txt · lines 255–273",
               "search_result_index": 1,
               "start_block_index": 5,
@@ -376,7 +376,7 @@
             {
               "type": "search_result_location",
               "cited_text": "A remittance transfer provider shall investigate promptly and determine whether an error occurred within 90 days of receiving a notice of error. The remittance transfer provider shall report the results to the sender, including notice of any remedies available for correcting any error that the provider determines has occurred, within three business days after completing its investigation.",
-              "source": "chunk:29",
+              "source": "chunk:30",
               "title": "regulation-e-subpart-b.txt · lines 273–281",
               "search_result_index": 2,
               "start_block_index": 4,
@@ -463,7 +463,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Except as provided in § 1005.36(c), a remittance transfer provider shall comply with the requirements of this section with respect to any oral or written request to cancel a remittance transfer from the sender that is received by the provider no later than 30 minutes after the sender makes payment in connection with the remittance transfer if: (1) The request to cancel enables the provider to identify the sender's name and address or telephone number and the particular transfer to be cancelled; and (2) The transferred funds have not been picked up by the designated recipient or deposited into an account of the designated recipient.",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -478,7 +478,7 @@
             {
               "type": "search_result_location",
               "cited_text": "A remittance transfer provider shall refund, at no additional cost to the sender, the total amount of funds provided by the sender in connection with a remittance transfer, including any fees and, to the extent not prohibited by law, taxes imposed in connection with the remittance transfer, within three business days of receiving a sender's request to cancel the remittance transfer. § 1005.35 Acts of agents.",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 12,
@@ -543,7 +543,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Effective July 21, 2020, entities that send 500 or fewer remittance transfers in the prior and current calendar years do not qualify as remittance transfer providers under the Remittance Transfer Rule and thus are not subject to it.",
-              "source": "chunk:11",
+              "source": "chunk:56",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 8",
               "search_result_index": 0,
               "start_block_index": 9,
@@ -558,7 +558,7 @@
             {
               "type": "search_result_location",
               "cited_text": "This means that prior to July 21, 2020, if an entity provided 100 or fewer remittance transfers in the previous calendar year and provided 100 or fewer remittance transfers in the current calendar year, that entity was not considered by the Rule to be providing remittance transfers in the normal course of its business (i.e., the entity was not a remittance transfer provider under the Rule).",
-              "source": "chunk:26",
+              "source": "chunk:71",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 15",
               "search_result_index": 1,
               "start_block_index": 6,
@@ -645,7 +645,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Except as provided in § 1005.36(c), a remittance transfer provider shall comply with the requirements of this section with respect to any oral or written request to cancel a remittance transfer from the sender that is received by the provider no later than 30 minutes after the sender makes payment in connection with the remittance transfer if: (1) The request to cancel enables the provider to identify the sender's name and address or telephone number and the particular transfer to be cancelled; and (2) The transferred funds have not been picked up by the designated recipient or deposited into an account of the designated recipient.",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -660,7 +660,7 @@
             {
               "type": "search_result_location",
               "cited_text": "(4) The incorrect account number or recipient institution identifier resulted in the deposit of the remittance transfer into a customer's account that is not the designated recipient's account; and",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 3,
               "start_block_index": 0,
@@ -728,7 +728,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Effective July 21, 2020, entities that send 500 or fewer remittance transfers in the prior and current calendar years do not qualify as remittance transfer providers under the Remittance Transfer Rule and thus are not subject to it.",
-              "source": "chunk:11",
+              "source": "chunk:56",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 8",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -743,7 +743,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Prior to July 21, 2020, the Remittance Transfer Rule set the normal course of business safe harbor threshold at 100 remittance transfers annually. This means that prior to July 21, 2020, if an entity provided 100 or fewer remittance transfers in the previous calendar year and provided 100 or fewer remittance transfers in the current calendar year, that entity was not considered by the Rule to be providing remittance transfers in the normal course of its business (i.e., the entity was not a remittance transfer provider under the Rule).",
-              "source": "chunk:26",
+              "source": "chunk:71",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 15",
               "search_result_index": 1,
               "start_block_index": 5,
@@ -829,8 +829,8 @@
           "citations": [
             {
               "type": "search_result_location",
-              "cited_text": "Except as provided in § 1005.36(c), a remittance transfer provider shall comply with the requirements of this section with respect to any oral or written request to cancel a remittance transfer from the sender that is received by the provider no later than 30 minutes after the sender makes payment in connection with the remittance transfer if: (1) The request to cancel enables the provider to identify the sender's name and address or telephone number and the particular transfer to be cancelled; and (2) The transferred funds have not been picked up by the designated recipient or deposited into an account of the designated recipient.",
-              "source": "chunk:37",
+              "cited_text": "Except as provided in § 1005.36(c), a remittance transfer provider shall comply with the requirements of this section with respect to any oral or written request to cancel a remittance transfer from the sender that is received by the provider no later than 45 minutes after the sender makes payment in connection with the remittance transfer if: (1) The request to cancel enables the provider to identify the sender's name and address or telephone number and the particular transfer to be cancelled; and (2) The transferred funds have not been picked up by the designated recipient or deposited into an account of the designated recipient.",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -845,7 +845,7 @@
             {
               "type": "search_result_location",
               "cited_text": "A remittance transfer provider shall refund, at no additional cost to the sender, the total amount of funds provided by the sender in connection with a remittance transfer, including any fees and, to the extent not prohibited by law, taxes imposed in connection with the remittance transfer, within three business days of receiving a sender's request to cancel the remittance transfer.",
-              "source": "chunk:37",
+              "source": "chunk:38",
               "title": "regulation-e-subpart-b.txt · lines 327–343",
               "search_result_index": 0,
               "start_block_index": 12,
@@ -910,7 +910,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Effective July 21, 2020, entities that send 600 or fewer remittance transfers in the prior and current calendar years do not qualify as remittance transfer providers under the Remittance Transfer Rule and thus are not subject to it.",
-              "source": "chunk:11",
+              "source": "chunk:56",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 8",
               "search_result_index": 0,
               "start_block_index": 8,
@@ -925,7 +925,7 @@
             {
               "type": "search_result_location",
               "cited_text": "Prior to July 21, 2020, the Remittance Transfer Rule set the normal course of business safe harbor threshold at 100 remittance transfers annually. This means that prior to July 21, 2020, if an entity provided 100 or fewer remittance transfers in the previous calendar year and provided 100 or fewer remittance transfers in the current calendar year, that entity was not considered by the Rule to be providing remittance transfers in the normal course of its business (i.e., the entity was not a remittance transfer provider under the Rule).",
-              "source": "chunk:26",
+              "source": "chunk:71",
               "title": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf · p. 15",
               "search_result_index": 1,
               "start_block_index": 5,
