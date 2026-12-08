@@ -217,7 +217,9 @@ describe('ExcerptsPanel', () => {
     expect(html).toContain('<br/>');
     expect(html).toContain('3.2.1 Heading');
     expect(html).not.toMatch(/\*\*|\]\(|<br \/>|#####/);
-    expect(html.match(/<mark /g)).toHaveLength(2);
+    const [shown, whole] = html.split('<details');
+    expect(shown.match(/<mark /g)).toHaveLength(2);
+    expect(whole.match(/<mark /g)).toHaveLength(2);
   });
 
   it('renders <sup> footnote markers in .md excerpts as superscript, with a link inside shown as its text', () => {
@@ -233,6 +235,85 @@ describe('ExcerptsPanel', () => {
     expect(html).toContain('**Note:** see [Generic Transaction Patterns](#generic-transaction-patterns).');
     expect(html).toContain('##### 3.2.1 Heading');
     expect(html).not.toContain('<strong>');
+  });
+
+  const LEAD = '<span class="text-zinc-500 dark:text-zinc-400">';
+  const GAP = '<span class="select-none text-zinc-500 dark:text-zinc-400">… </span>';
+  const shown = (file: string, cited: boolean[], texts: string[]) => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt(file, texts.map((text, i) => ({ text, cited: cited[i] })))]} noAnswer={false} />);
+    const [snippet, whole = ''] = html.split('<details');
+    return { snippet, whole };
+  };
+  const RULE = ['Fees are listed in section 4.', 'A transfer fee is $5.', 'This fee is waived for members.', 'Refunds take 10 days.'];
+
+  it('shows the sentence before a cited sentence that opens with "This", greyed and outside the highlight, with gaps as ellipses', () => {
+    const { snippet, whole } = shown('rule.txt', [false, false, true, false], RULE);
+    expect(snippet).toContain(`${GAP}${LEAD}A transfer fee is $5. </span><mark`);
+    expect(snippet).toContain('This fee is waived for members. </mark>');
+    expect(snippet.indexOf('</mark>')).toBeLessThan(snippet.lastIndexOf(GAP));
+    expect(snippet).not.toMatch(/Fees are listed|Refunds take/);
+    expect(snippet.match(/<mark /g)).toHaveLength(1);
+    expect(whole).toContain('Show whole passage');
+    for (const text of RULE) expect(whole).toContain(text);
+    expect(whole).not.toContain(LEAD);
+  });
+
+  it('adds no lead-in when the cited sentence opens on its own', () => {
+    const { snippet } = shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Members pay no fee.', RULE[3]]);
+    expect(snippet).not.toContain(LEAD);
+    expect(snippet).not.toContain('A transfer fee');
+    expect(snippet).toContain(`<p class="leading-relaxed text-zinc-700 dark:text-zinc-300 [:has(&gt;details[open])&gt;&amp;]:hidden">${GAP}<mark`);
+    expect(snippet.split(GAP)).toHaveLength(3);
+  });
+
+  it.each([
+    ['It', 'It applies to every transfer.'],
+    ['However', 'However, members pay nothing.'],
+    ['these', 'these fees are capped.'],
+    ['For example', 'For example, a $50 transfer costs $5.'],
+    ['bold Markdown', '**However**, members pay nothing.'],
+    ['a list marker', '- They are refunded in full.'],
+    ['a numbered list marker', '1. This applies to cards.'],
+    ['a lettered list marker', 'a) It ends on the 10th.'],
+    ['a plus list marker', '+ Such transfers are free.'],
+    ['a link', '[This section](#fees) applies.'],
+    ['an apostrophe', "It's capped at $10."],
+  ])('treats a sentence opening with %s as needing its lead-in', (_, text) => {
+    const { snippet } = shown('rule.md', [false, false, true, false], [RULE[0], RULE[1], text, RULE[3]]);
+    expect(snippet).toContain(`${LEAD}A transfer fee is $5. </span><mark`);
+  });
+
+  it('does not take a word that only starts with one of those words as a lead-in cue', () => {
+    expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Items over $500 need approval.', RULE[3]]).snippet).not.toContain(LEAD);
+    for (const text of ['Thistle Bank charges $5.', 'IT systems must log access.', 'So-called push payments are covered.', 'THIS PART applies.', 'And/or both apply.'])
+      expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], text, RULE[3]]).snippet).not.toContain(LEAD);
+  });
+
+  it('adds no lead-in at the start of the chunk or when the sentence before is cited too', () => {
+    const first = shown('rule.txt', [true, false, false, false], ['This fee is waived.', ...RULE.slice(1)]).snippet;
+    expect(first).not.toContain(LEAD);
+    expect(first).toContain('[:has(&gt;details[open])&gt;&amp;]:hidden"><mark');
+    const both = shown('rule.txt', [false, true, true, false], RULE).snippet;
+    expect(both).not.toContain(LEAD);
+    expect(both.match(/<mark /g)).toHaveLength(2);
+    expect(both.match(/… <\/span>/g)).toHaveLength(2);
+  });
+
+  it('greys the lead-in and offers the toggle when the lead-in is the only uncited sentence', () => {
+    const { snippet, whole } = shown('rule.txt', [false, true], ['A transfer fee is $5.', 'This fee is waived for members.']);
+    expect(snippet).toContain(`${LEAD}A transfer fee is $5. </span><mark`);
+    expect(snippet).not.toContain(GAP);
+    expect(whole).toContain('Show whole passage');
+  });
+
+  it('shows the whole chunk with no toggle when every sentence is cited or none is', () => {
+    for (const cited of [[true, true, true, true], [false, false, false, false]]) {
+      const { snippet, whole } = shown('rule.txt', cited, RULE);
+      expect(whole).toBe('');
+      expect(snippet).not.toContain('Show whole passage');
+      expect(snippet).not.toContain(GAP);
+      for (const text of RULE) expect(snippet).toContain(text);
+    }
   });
 
   const BEFORE = 'The passages behind each checked citation appear here, with the cited sentences highlighted.';

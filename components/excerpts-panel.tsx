@@ -3,6 +3,18 @@ import { inlineMarkdown } from '../lib/inline-markdown';
 import type { CitationsEvent } from '../lib/run-state';
 import { Badge } from './ui/badge';
 
+const DANGLING = new RegExp(
+  `^(?:[\\s#>*_"'“‘(\\[\`•+-]|\\d{1,3}[.)]\\s|[a-z][.)]\\s)*(?:${[
+    'this', 'these', 'that', 'those', 'it', 'its', 'they', 'them', 'their', 'such', 'however', 'but', 'and', 'so', 'also', 'then', 'thus', 'hence',
+    'therefore', 'moreover', 'furthermore', 'nevertheless', 'nonetheless', 'otherwise', 'instead', 'consequently', 'accordingly', 'likewise',
+    'similarly', 'additionally', 'for example', 'for instance', 'in addition', 'in this case', 'in that case', 'as a result', 'if so', 'if not',
+    'even so', 'by contrast', 'in contrast', 'on the other hand',
+  ]
+    .map((cue) => `[${cue[0]}${cue[0].toUpperCase()}]${cue.slice(1)}`)
+    .join('|')})(?![\\w/-])`,
+);
+const MARK = 'rounded bg-yellow-200 px-0.5 text-zinc-900 dark:bg-yellow-500/40 dark:text-zinc-50';
+
 const Rendered = ({ text }: { text: string }) =>
   inlineMarkdown(text).map((part, i) =>
     part.kind === 'bold' ? (
@@ -35,32 +47,71 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
       </p>
     )}
     <div className="space-y-4">
-      {excerpts.map((excerpt) => (
-        <article key={excerpt.chunkId} id={`excerpt-${excerpt.n}`} className="scroll-mt-4 rounded-lg border border-zinc-200 p-3 text-sm target:border-indigo-500 target:ring-2 target:ring-indigo-500/30 dark:border-zinc-800">
-          <header className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge>{excerpt.n}</Badge>
-            <span className="min-w-0 break-words font-medium">{excerpt.file}</span>
-            <span className="text-zinc-500">{excerpt.locator}</span>
-            {excerpt.sourceUrl && (
-              <a className="ml-auto text-xs text-indigo-700 underline underline-offset-2 dark:text-indigo-300" href={excerpt.sourceUrl} target="_blank" rel="noopener noreferrer">
-                Open source
-              </a>
+      {excerpts.map((excerpt) => {
+        const body = (text: string) => (/\.md$/i.test(excerpt.file) ? <Rendered text={text} /> : text);
+        const kinds = excerpt.blocks.map((block, b) =>
+          block.cited ? 'cited' : excerpt.blocks[b + 1]?.cited && DANGLING.test(excerpt.blocks[b + 1].text) ? 'lead' : 'hidden',
+        );
+        const short = kinds.includes('cited') && kinds.some((kind) => kind !== 'cited');
+        const passage = excerpt.blocks.map((block, i) =>
+          block.cited ? (
+            <mark key={i} className={MARK}>
+              {body(block.text)}{' '}
+            </mark>
+          ) : (
+            <span key={i}>{body(block.text)} </span>
+          ),
+        );
+        const snippet = excerpt.blocks.flatMap((block, i) =>
+          kinds[i] === 'cited'
+            ? [
+                <mark key={i} className={MARK}>
+                  {body(block.text)}{' '}
+                </mark>,
+              ]
+            : kinds[i] === 'lead'
+              ? [
+                  <span key={i} className="text-zinc-500 dark:text-zinc-400">
+                    {body(block.text)}{' '}
+                  </span>,
+                ]
+              : i === 0 || kinds[i - 1] !== 'hidden'
+                ? [
+                    <span key={i} className="select-none text-zinc-500 dark:text-zinc-400">
+                      …{' '}
+                    </span>,
+                  ]
+                : [],
+        );
+        return (
+          <article key={excerpt.chunkId} id={`excerpt-${excerpt.n}`} className="scroll-mt-4 rounded-lg border border-zinc-200 p-3 text-sm target:border-indigo-500 target:ring-2 target:ring-indigo-500/30 dark:border-zinc-800">
+            <header className="mb-2 flex flex-wrap items-center gap-2">
+              <Badge>{excerpt.n}</Badge>
+              <span className="min-w-0 break-words font-medium">{excerpt.file}</span>
+              <span className="text-zinc-500">{excerpt.locator}</span>
+              {excerpt.sourceUrl && (
+                <a className="ml-auto text-xs text-indigo-700 underline underline-offset-2 dark:text-indigo-300" href={excerpt.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  Open source
+                </a>
+              )}
+            </header>
+            {short ? (
+              <>
+                <p className="leading-relaxed text-zinc-700 dark:text-zinc-300 [:has(>details[open])>&]:hidden">{snippet}</p>
+                <details className="group mt-2">
+                  <summary className="cursor-pointer text-xs text-indigo-700 dark:text-indigo-300">
+                    <span className="group-open:hidden">Show whole passage</span>
+                    <span className="hidden group-open:inline">Hide whole passage</span>
+                  </summary>
+                  <p className="mt-2 leading-relaxed text-zinc-700 dark:text-zinc-300">{passage}</p>
+                </details>
+              </>
+            ) : (
+              <p className="leading-relaxed text-zinc-700 dark:text-zinc-300">{passage}</p>
             )}
-          </header>
-          <p className="leading-relaxed text-zinc-700 dark:text-zinc-300">
-            {excerpt.blocks.map((block, i) => {
-              const body = /\.md$/i.test(excerpt.file) ? <Rendered text={block.text} /> : block.text;
-              return block.cited ? (
-                <mark key={i} className="rounded bg-yellow-200 px-0.5 text-zinc-900 dark:bg-yellow-500/40 dark:text-zinc-50">
-                  {body}{' '}
-                </mark>
-              ) : (
-                <span key={i}>{body} </span>
-              );
-            })}
-          </p>
-        </article>
-      ))}
+          </article>
+        );
+      })}
     </div>
   </section>
 );
