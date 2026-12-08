@@ -52,7 +52,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
         const kinds = excerpt.blocks.map((block, b) =>
           block.cited ? 'cited' : excerpt.blocks[b + 1]?.cited && DANGLING.test(excerpt.blocks[b + 1].text) ? 'lead' : 'hidden',
         );
-        const short = kinds.includes('cited') && kinds.includes('hidden');
+        const short = kinds.includes('cited') && kinds.some((kind) => kind !== 'cited');
         const passage = excerpt.blocks.map((block, i) =>
           block.cited ? (
             <mark key={i} className={MARK}>

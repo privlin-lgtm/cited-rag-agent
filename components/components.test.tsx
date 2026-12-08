@@ -299,6 +299,13 @@ describe('ExcerptsPanel', () => {
     expect(both.match(/… <\/span>/g)).toHaveLength(2);
   });
 
+  it('greys the lead-in and offers the toggle when the lead-in is the only uncited sentence', () => {
+    const { snippet, whole } = shown('rule.txt', [false, true], ['A transfer fee is $5.', 'This fee is waived for members.']);
+    expect(snippet).toContain(`${LEAD}A transfer fee is $5. </span><mark`);
+    expect(snippet).not.toContain(GAP);
+    expect(whole).toContain('Show whole passage');
+  });
+
   it('shows the whole chunk with no toggle when every sentence is cited or none is', () => {
     for (const cited of [[true, true, true, true], [false, false, false, false]]) {
       const { snippet, whole } = shown('rule.txt', cited, RULE);
