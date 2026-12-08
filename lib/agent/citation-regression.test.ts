@@ -73,6 +73,7 @@ describe('the offline citation regression set', () => {
     const stored = new Map<string, string[]>();
     const sent: SentResult[] = [];
     for (const entry of run.sent) {
+      expect(ids.has(entry.file), `${entry.file} is not in the fixture's documents`).toBe(true);
       const [row] = await db.query<{ id: string; locator: string; content: string }>(
         'select id::text as id, locator, content from chunks where document_id = $1::uuid and ord = $2',
         [ids.get(entry.file), entry.ord],
@@ -83,20 +84,30 @@ describe('the offline citation regression set', () => {
       stored.set(row.id, [...blocks]);
       if (entry.edit) {
         expect(blocks[entry.edit.block]).toContain(entry.edit.from);
-        blocks[entry.edit.block] = blocks[entry.edit.block].replace(entry.edit.from, entry.edit.to);
+        blocks[entry.edit.block] = blocks[entry.edit.block].replace(entry.edit.from, () => entry.edit!.to);
       }
       sent.push({ index: sent.length, chunkId: row.id, documentId: ids.get(entry.file)!, file: entry.file, locator: entry.locator, score: null, blocks, round: entry.round });
     }
     const scope = new Set([...ids].filter(([filename]) => !run.outOfScope?.includes(filename)).map(([, id]) => id));
     const citations = run.content.flatMap((block) => block.citations ?? []);
+    for (const { source, search_result_index: index } of citations) if (sent[index]) expect(source).toBe(`chunk:${sent[index].chunkId}`);
     const { results, excerpts } = await checkCitations(db, sent, scope, citations satisfies TextCitation[], () => null);
 
+    expect(run.planted !== null || run.expect.every((value) => value === 'ok'), 'a run with no plant must pass every citation').toBe(true);
     expect(results.map((result) => (result.ok ? 'ok' : result.reason))).toEqual(run.expect);
-    for (const result of results.filter((check) => check.ok)) {
+    results.forEach((result, i) => {
+      if (!result.ok) return;
       const excerpt = excerpts.find(({ n }) => n === result.excerpt);
       expect(excerpt?.blocks.map(({ text }) => text)).toEqual(stored.get(result.chunkId));
       expect(excerpt?.blocks.slice(...result.blocks).every(({ cited }) => cited)).toBe(true);
-    }
+      if (run.planted !== null) return;
+      let from = 0;
+      for (const block of stored.get(result.chunkId)!.slice(...result.blocks)) {
+        const at = citations[i].cited_text.indexOf(block, from);
+        expect(at, `the sentences split differently from the recording: "${block}" is no longer what citation ${i} quoted`).toBeGreaterThanOrEqual(0);
+        from = at + block.length;
+      }
+    });
   });
 
   it('plants a wrong block range, a result never retrieved, a document out of scope and a changed number', () => {
