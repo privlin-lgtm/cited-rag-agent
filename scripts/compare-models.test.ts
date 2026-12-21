@@ -48,7 +48,7 @@ it('asks both models every question, swaps who goes first, and scores each answe
   expect(pick(rows, 'cancel', 'claude-sonnet-5-6')).toMatchObject({ status: 'complete', rightSource: true, citations: 1, passed: 1, steps: 1, blankReasons: 1, inputTokens: 2000, outputTokens: 200 });
   expect(pick(rows, 'cancel', 'claude-sonnet-5-6').costUsd).toBeCloseTo(0.006, 10);
   expect(pick(rows, 'weather', 'claude-sonnet-5-6')).toMatchObject({ status: 'error', error: 'Overloaded', rightSource: null, costUsd: 0 });
-  expect(Object.fromEntries(summary(rows.filter((row) => row.model === 'claude-sonnet-5-6')))).toMatchObject({ Questions: '2', 'Right source cited': '1/1', 'Citations passed': '1/1', Errors: '1' });
+  expect(Object.fromEntries(summary(rows.filter((row) => row.model === 'claude-sonnet-5-6')))).toMatchObject({ Questions: '2', 'Right source cited': '1/1', 'Not covered, cited nothing': '0/1', 'Citations passed': '1/1', Errors: '1' });
   const text = report(rows, 'low');
   expect(text).toContain('| Answer | 30 minutes \\| in full. | 30 minutes \\| in full. |');
   expect(text).toContain('## weather (not covered by the documents)');
@@ -58,4 +58,15 @@ it('asks both models every question, swaps who goes first, and scores each answe
 it('starts no further question once the spend reaches the cap', async () => {
   const { rows } = await run(0.01);
   expect(rows.map(({ id }) => id)).toEqual(['cancel', 'cancel']);
+});
+
+it('stops when one model fails three questions in a row', async () => {
+  const weather = questions[1];
+  const seen: Row[] = [];
+  const failing = compare(
+    { db: fixture.db, embed: fakeEmbedder, model },
+    { questions: [1, 2, 3, 4, 5].map((n) => ({ ...weather, id: `weather-${n}` })), documents, maxUsd: 1, onRow: (rows) => seen.splice(0, seen.length, ...rows) },
+  );
+  await expect(failing).rejects.toThrow('claude-sonnet-5-6 failed three questions in a row, last with: Overloaded');
+  expect(seen.filter(({ model: id }) => id === 'claude-sonnet-5-6')).toHaveLength(3);
 });

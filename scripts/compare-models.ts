@@ -98,6 +98,8 @@ export const compare = async (
     for (const model of i % 2 ? [...MODELS].reverse() : MODELS) {
       rows.push(await askOne(deps, model, scope, item));
       onRow(rows);
+      const latest = rows.filter((row) => row.model === model).slice(-3);
+      if (latest.length === 3 && latest.every(({ status }) => status === 'error')) throw new Error(`Stopped: ${model} failed three questions in a row, last with: ${latest[2].error}`);
     }
   }
   return rows;
@@ -114,6 +116,7 @@ export const summary = (rows: Row[]): [string, string][] => {
   return [
     ['Questions', String(rows.length)],
     ['Right source cited', `${covered.filter(({ rightSource }) => rightSource).length}/${covered.length}`],
+    ['Not covered, cited nothing', `${rows.filter(({ notCovered, status, citations }) => notCovered && status === 'complete' && !citations).length}/${rows.length - covered.length}`],
     ['Citations passed', `${sum(({ passed }) => passed)}/${sum(({ citations }) => citations)}`],
     ['Errors', String(rows.filter(({ status }) => status === 'error').length)],
     ['Declined', String(rows.filter(({ status }) => status === 'declined').length)],
@@ -191,7 +194,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     },
   );
   writeFileSync(`${base}.md`, report(rows, options.effort));
-  for (const model of MODELS) console.log(`\n${model}\n${summary(rows.filter((row) => row.model === model)).map(([name, value]) => `  ${name.padEnd(22)} ${value}`).join('\n')}`);
+  for (const model of MODELS) console.log(`\n${model}\n${summary(rows.filter((row) => row.model === model)).map(([name, value]) => `  ${name.padEnd(27)} ${value}`).join('\n')}`);
   console.log(`\nwrote ${base}.json and ${base}.md`);
   process.exit(0);
 }
