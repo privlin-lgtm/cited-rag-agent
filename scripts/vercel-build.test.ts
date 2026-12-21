@@ -9,7 +9,7 @@ const runtime = {
   DATABASE_URL: pooled,
   VOYAGE_API_KEY: 'voyage-secret-1',
   ANTHROPIC_API_KEY: 'anthropic-secret-1',
-  ANTHROPIC_MODEL: 'claude-sonnet-5-5',
+  ANTHROPIC_MODEL: 'claude-sonnet-5-6',
   DAILY_ANTHROPIC_BUDGET_USD: '3.00',
   IP_HASH_SECRET: 'ip-secret-1',
   CRON_SECRET: 'cron-secret-1',

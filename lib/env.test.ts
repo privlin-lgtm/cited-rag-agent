@@ -12,7 +12,7 @@ const valid = {
 describe('parseEnv', () => {
   it('accepts a complete environment and fills the defaults', () => {
     expect(parseEnv(valid)).toMatchObject({
-      ANTHROPIC_MODEL: 'claude-sonnet-5-5',
+      ANTHROPIC_MODEL: 'claude-sonnet-5-6',
       DAILY_ANTHROPIC_BUDGET_USD: 1,
       APP_ENV: 'local',
     });

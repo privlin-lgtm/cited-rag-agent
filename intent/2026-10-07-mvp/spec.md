@@ -22,7 +22,7 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
   - It has two drivers: `postgres` (porsager) for real databases, and PGlite (`@electric-sql/pglite` 0.5.15 with `@electric-sql/pglite-pgvector` 0.0.16, pinned exactly and grouped in Dependabot) for tests.
   - Every query is plain SQL with `$n` parameters, so both drivers run the same queries and the same migrations.
 - **Embeddings:** Voyage `voyage-4`, 1024 dimensions, `input_type` set to `document` or `query`, `truncation: false`. Batches hold at most 128 texts, well inside the API's 1,000-text and 320K-token request limits.
-- **LLM:** Anthropic Messages API through `@anthropic-ai/sdk` 1.6.0, model `claude-sonnet-5-5`, overridable by `ANTHROPIC_MODEL`. That value must be a key in `lib/pricing.ts`, or the first request that reads the environment fails (b.14). Validation is lazy: a bad value surfaces on the first page or `/api/health` request, never silently.
+- **LLM:** Anthropic Messages API through `@anthropic-ai/sdk` 1.6.0, model `claude-sonnet-5-6`, overridable by `ANTHROPIC_MODEL`. That value must be a key in `lib/pricing.ts`, or the first request that reads the environment fails (b.14). Validation is lazy: a bad value surfaces on the first page or `/api/health` request, never silently.
 - **Tests:** Vitest. Database tests run on PGlite through the `Db` interface, so CI needs no database service for unit tests.
 - **Why this stack:** the posting names Node.js and React. Next.js keeps the API and UI in one deployable; pgvector keeps vectors beside the relational data; plain SQL keeps every retrieval query readable in an interview.
 
@@ -69,8 +69,9 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
    - **Tested invariant:** joining the blocks with single spaces gives the chunk text with its whitespace collapsed.
    - **Not stored:** blocks are never stored. The check and the excerpt highlight recompute them from the stored chunk.
 6. **Agent.**
-   - **Model call** (b.5, b.6): Sonnet 5.5 with `thinking: { type: "between_tools" }`. That means no up-front thinking, plus short progress updates between tool calls. It is accepted only at effort `high` or below, so effort stays at the API default or `medium`; `xhigh` and `max` are never sent.
-     - `max_tokens` is 2,000 per call.
+   - **Model call** (b.5, b.6): Sonnet 5.6 with `thinking: { type: "adaptive", display: "updates" }` and effort `low`. Thinking can't be turned off on 5.6, and it rejects `between_tools`; `low` is Anthropic's starting point for code that ran with thinking off. `updates` returns the short progress notes between tool calls and needs the beta header `thinking-display-updates-2026-08-18`.
+     - `max_tokens` is 8,000 per call, because thinking counts towards it.
+     - Sonnet 5.5 stays available through `ANTHROPIC_MODEL=claude-sonnet-5-5`, with its own settings: `between_tools`, no effort sent, 2,000 tokens per call.
      - Every assistant message goes back into the conversation unchanged, thinking blocks included.
    - **Tools** (b.4):
      - `search_documents(query, k ≤ 10, document_ids?)`: semantic search.
@@ -82,7 +83,7 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
      - `cache_control` goes on the last block of each round's last tool result from round 2 on, and only the two most recent breakpoints stay marked. The first round's results carry none: most questions make two model calls, so nothing would read a breakpoint on the first round, and a cache write costs 1.25× input against 0.1× for a read, which pays only when a next call happens more than about 28% of the time (about 1 in 7 questions makes a third call).
      - An empty result is a plain-text tool result: "No matching passages."
      - `list_documents` returns plain text only. A tool result never mixes `search_result` blocks with text blocks.
-   - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.5, so it is never sent.
+   - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.6 and 5.5, so it is never sent.
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
@@ -234,13 +235,13 @@ create table usage_windows (
 ## AI features
 | Feature | Type | Details |
 |---|---|---|
-| Agentic answer with checked citations | LLM (Claude Sonnet 5.5, tool use + native search-result citations, `between_tools` thinking) | At most 6 tool rounds, at most 2,000 tokens per call. The check is deterministic code, not a model. |
+| Agentic answer with checked citations | LLM (Claude Sonnet 5.6, tool use + native search-result citations, adaptive thinking at `low` effort) | At most 6 tool rounds, at most 8,000 tokens per call. The check is deterministic code, not a model. |
 | Retrieval | Pipeline (Voyage embeddings + pgvector, Postgres full text) | No model judgement; measured by hit@k in CI. |
 
 - **Below threshold:** the citation check is pass or fail, with no confidence band. Failures show as "unchecked", and an answer with no checked citation says so at the top.
 - **When the answer isn't in the documents:** the agent says it couldn't find it, and the answer still shows the steps it took.
 - **Fallback:** if the Anthropic API fails, the route returns the error and the top retrieved excerpts, labelled "no answer generated". If Voyage fails, see feature 6.
-- **Cost per question** (measured): the 12 M3 runs of the four example questions averaged $0.0365 and 7.8 s; three runs on 8 Oct averaged $0.0374 and 7.7 s. Most questions make two model calls (one tool round with two searches, then the answer); about 1 in 7 makes three. A question holds $0.10 of the daily budget while it runs (feature 10).
+- **Cost per question** (measured on Sonnet 5.5): the 12 M3 runs of the four example questions averaged $0.0365 and 7.8 s; three runs on 8 Oct averaged $0.0374 and 7.7 s. Most questions make two model calls (one tool round with two searches, then the answer); about 1 in 7 makes three. A question holds $0.10 of the daily budget while it runs (feature 10).
 - **Ceilings:** the app's daily budget of $1.00 is about 24 questions a day at the measured cost, because the last $0.10 is held for a question in progress. The Anthropic workspace's monthly limit of $20 is the hard stop (D2).
 - **Embeddings:** the corpus is about 0.19M Voyage tokens once (185,476 measured in M2), at $0 inside Voyage's 200M free tokens. Questions cost a few hundred tokens each.
 

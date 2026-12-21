@@ -15,7 +15,7 @@ On a phone:
 ```mermaid
 flowchart LR
   browser["Browser"] -- "POST /api/ask" --> route["Route handler: cross-site guard, rate limit, budget hold"]
-  route --> loop["Agent loop: Claude Sonnet 5.5, up to 6 tool rounds"]
+  route --> loop["Agent loop: Claude Sonnet 5.6, up to 6 tool rounds"]
   loop -- "tool calls" --> tools["search_documents, keyword_search, read_neighbours, list_documents"]
   tools -- "query embedding" --> voyage["Voyage voyage-4"]
   tools --> db[("Postgres 18 + pgvector on Neon")]
@@ -37,7 +37,7 @@ One Next.js app on Vercel serves the page and the API. The question route takes 
 
 ## The agent loop
 
-Claude Sonnet 5.5 runs a tool loop of at most six rounds with four tools: `search_documents` (semantic), `keyword_search` (exact terms), `read_neighbours` and `list_documents`. Search results come back as `search_result` blocks, and the loop keeps one global block index across rounds. Each step streams to the page as newline-delimited JSON. When the model stops, the check runs. If embedding the query fails, the search falls back to keywords and the step says so.
+Claude Sonnet 5.6 runs a tool loop of at most six rounds with four tools: `search_documents` (semantic), `keyword_search` (exact terms), `read_neighbours` and `list_documents`. Search results come back as `search_result` blocks, and the loop keeps one global block index across rounds. Each step streams to the page as newline-delimited JSON. When the model stops, the check runs. If embedding the query fails, the search falls back to keywords and the step says so.
 
 Document text is data, not instructions. A hostile document can steer the prose of an answer but cannot forge a checked citation, because the check runs in code on the stored text.
 
@@ -61,7 +61,7 @@ Next.js 16 (App Router) and React 19 on Vercel; TypeScript; Tailwind 4. Postgres
 - Per address: 15 questions an hour and 10 uploads a day.
 - Uploads: one `.md`, `.pdf` or `.txt` file of at most 4 MB, 40 pages and 100,000 estimated tokens, deleted after 24 hours.
 - Spend: a daily model budget, $1 by default and raised on demo days, with $0.10 held for each question while it runs, and 2M embedding tokens a day.
-- Measured over 12 runs of the four example questions: $0.0365 and 7.8 s per question on average.
+- Measured on Claude Sonnet 5.5 over 12 runs of the four example questions: $0.0365 and 7.8 s per question on average.
 
 ## Environments and releases
 
