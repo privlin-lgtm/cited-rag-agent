@@ -91,20 +91,25 @@ const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlO
     }));
 };
 
-const lacksSpace = (before: string, { text, citations }: TextBlock) => Boolean(citations?.length) && /^\p{L}/u.test(text) && /(\p{L}|[,;:]|\p{L}{2}[.!?])$/u.test(before);
+const spacedJoins = [
+  [/([\p{Script=Latin}),;:%]|[\p{Script=Latin})%]{2}[.!?])$/u, /^\p{Script=Latin}/u],
+  [/\d[.!?]$/, /^\p{Lu}\p{Ll}/u],
+  [/(\p{Ll}|\p{Script=Latin}[,;:]|\p{Script=Latin}{2}[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
+];
+const lacksSpace = (before: string, { text, citations }: TextBlock) => Boolean(citations?.length) && spacedJoins.some(([end, start]) => end.test(before) && start.test(text));
 
 const reasons = (message: Message, uses: ToolUseBlock[]) => {
   const out: string[] = [];
   let pending: string[] = [];
   for (const block of message.content) {
     if (block.type === 'text') pending.push(block.text);
-    else if (block.type === 'thinking') pending.push(block.thinking);
+    else if (block.type === 'thinking' && block.thinking) pending.push(block.thinking);
     else if (block.type === 'tool_use') {
-      out.push(pending.filter(Boolean).join(' ').trim());
+      out.push(pending.join(' ').trim());
       pending = [];
     }
   }
-  if (pending.length && out.length) out[out.length - 1] = `${out[out.length - 1]} ${pending.filter(Boolean).join(' ')}`.trim();
+  if (pending.length && out.length) out[out.length - 1] = `${out[out.length - 1]} ${pending.join(' ')}`.trim();
   return uses.map((_, i) => out[i] ?? '');
 };
 
@@ -142,6 +147,10 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
 
     if (message.stop_reason === 'end_turn' || message.stop_reason === 'max_tokens') {
       const blocks = message.content.flatMap((block) => (block.type === 'text' ? [block] : []));
+      if (message.stop_reason === 'max_tokens' && !blocks.some(({ text }) => text.trim())) {
+        emit({ type: 'error', message: 'the model reached max_tokens before writing an answer', excerpts: fallbackExcerpts(sent, deps.sourceUrlOf) });
+        return;
+      }
       const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
       const { results, excerpts } = await checkCitations(deps.db, sent, scope, citations, deps.sourceUrlOf);
       let next = 0;

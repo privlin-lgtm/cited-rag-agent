@@ -196,6 +196,17 @@ describe('runAgent', () => {
     expect(citations.results).toMatchObject([{ ok: true }]);
   });
 
+  it('ends in an error that keeps the passages when max_tokens leaves no answer text', async () => {
+    const { model } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use')
+        : reply([{ type: 'thinking', thinking: '', signature: 's' }], 'max_tokens'),
+    );
+    const events = await run(model);
+    expect(ofType(events, 'citations')).toEqual([]);
+    expect(ofType(events, 'error')).toMatchObject([{ message: 'the model reached max_tokens before writing an answer', excerpts: [{ n: 1 }] }]);
+  });
+
   it.each([
     ['a word', 'It is', 'designed to support', 'It is designed to support'],
     ['a colon', 'these categories:', 'knowledge', 'these categories: knowledge'],
@@ -210,6 +221,17 @@ describe('runAgent', () => {
     ['a quote mark', 'called “', 'liquidity cover', 'called “liquidity cover'],
     ['a hyphen', 'pre-', 'funded', 'pre-funded'],
     ['bold marks', '**', 'Refund', '**Refund'],
+    ['a word, before a number', 'The sender has', '30 minutes', 'The sender has 30 minutes'],
+    ['a word, before an amount', 'at most', '$50', 'at most $50'],
+    ['a word, before a section sign', 'under', '§ 1005.34', 'under § 1005.34'],
+    ['a colon, before bold text', 'these:', '**Refund**', 'these: **Refund**'],
+    ['a year and full stop', 'in 2018.', 'Member States', 'in 2018. Member States'],
+    ['a closing bracket', '(PSD2)', 'requires', '(PSD2) requires'],
+    ['a percent sign', '5%', 'of the amount', '5% of the amount'],
+    ['a comma inside a number', '1,', '000 euros', '1,000 euros'],
+    ['a colon inside a time', '10:', '30', '10:30'],
+    ['capitals, before a digit', 'PSD', '2 applies', 'PSD2 applies'],
+    ['Chinese text', '根据规则', '汇款人可以取消', '根据规则汇款人可以取消'],
   ])('joins a cited piece after %s with a space only where one is missing', async (_name, before, cited, joined) => {
     const { model } = scripted((so) =>
       so.length === 1
