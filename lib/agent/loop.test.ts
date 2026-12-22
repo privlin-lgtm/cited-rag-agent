@@ -196,6 +196,42 @@ describe('runAgent', () => {
     expect(citations.results).toMatchObject([{ ok: true }]);
   });
 
+  it.each([
+    ['a word', 'It is', 'designed to support', 'It is designed to support'],
+    ['a colon', 'these categories:', 'knowledge', 'these categories: knowledge'],
+    ['a full stop', 'a provider.', 'Member States', 'a provider. Member States'],
+    ['a space', 'It is ', 'designed', 'It is designed'],
+    ['a line break', 'It says:\n', 'designed', 'It says:\ndesigned'],
+    ['a word, before punctuation', 'within 30 days', ', or later', 'within 30 days, or later'],
+    ['a word, before a bracket', '§ 1005.33', '(b)', '§ 1005.33(b)'],
+    ['a number, before a digit', '1005.', '33', '1005.33'],
+    ['a number, before a letter', 'Article 97', 'a', 'Article 97a'],
+    ['an initial', 'the U.', 'S. rule', 'the U.S. rule'],
+    ['a quote mark', 'called “', 'liquidity cover', 'called “liquidity cover'],
+    ['a hyphen', 'pre-', 'funded', 'pre-funded'],
+    ['bold marks', '**', 'Refund', '**Refund'],
+  ])('joins a cited piece after %s with a space only where one is missing', async (_name, before, cited, joined) => {
+    const { model } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use')
+        : reply([text(before), text(cited, [cite(0, 0)])], 'end_turn'),
+    );
+    const [citations] = ofType(await run(model), 'citations');
+    expect(citations.segments.map((segment) => segment.text).join('')).toBe(joined);
+    expect(citations.segments.map(({ refs }) => refs)).toEqual([[], [0]]);
+    expect(citations.results).toMatchObject([{ ok: true }]);
+  });
+
+  it('adds no space before an uncited piece, which can be the end of a word', async () => {
+    const { model } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use')
+        : reply([text('remittance transfer', [cite(0, 0)]), text('s are covered.')], 'end_turn'),
+    );
+    const [citations] = ofType(await run(model), 'citations');
+    expect(citations.segments.map((segment) => segment.text).join('')).toBe('remittance transfers are covered.');
+  });
+
   it('answers without any search and without citations', async () => {
     const { model } = scripted(() => reply([text('I have nothing to cite.')], 'end_turn'));
     const [citations] = ofType(await run(model), 'citations');

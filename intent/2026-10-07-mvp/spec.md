@@ -101,7 +101,7 @@ Revised 2026-12-21 with Claude Sonnet 5.6 (feature 6, feature 10's overshoot bou
 7. **Visible steps.** The answer route streams newline-delimited JSON events:
    - `step`: `{ round, reason, tool, input, hits: [{ file, locator, score }], fallback? }`. The `reason` is the progress text Claude returned before the tool call, when there is any.
    - `answer`: text deltas.
-   - `citations`: `{ status, segments, results, excerpts }`: the final answer in text segments, each with the citations attached to it, the check result of every citation, and the excerpts. The client keeps streamed `answer` text as pending until the first `step` of a round arrives (that text was the step's reason) and replaces it with the segments at `citations`.
+   - `citations`: `{ status, segments, results, excerpts }`: the final answer in text segments, each with the citations attached to it (a cited segment that starts with a letter straight after a word, comma, colon, semicolon or sentence end gets the space Sonnet 5.6 sometimes leaves out), the check result of every citation, and the excerpts. The client keeps streamed `answer` text as pending until the first `step` of a round arrives (that text was the step's reason) and replaces it with the segments at `citations`.
    - `done`: `{ model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd, latencyMs }`, with the cost taken from `lib/pricing.ts`.
    - `error`.
    The UI renders them as a live timeline.

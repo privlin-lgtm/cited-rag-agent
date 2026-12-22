@@ -5,6 +5,7 @@ import type {
   MessageParam,
   OutputConfig,
   SearchResultBlockParam,
+  TextBlock,
   TextBlockParam,
   TextCitation,
   ThinkingConfigBetweenTools,
@@ -90,6 +91,8 @@ const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlO
     }));
 };
 
+const lacksSpace = (before: string, { text, citations }: TextBlock) => Boolean(citations?.length) && /^\p{L}/u.test(text) && /(\p{L}|[,;:]|\p{L}{2}[.!?])$/u.test(before);
+
 const reasons = (message: Message, uses: ToolUseBlock[]) => {
   const out: string[] = [];
   let pending: string[] = [];
@@ -145,7 +148,7 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       emit({
         type: 'citations',
         status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off',
-        segments: blocks.map((block) => ({ text: block.text, refs: (block.citations ?? []).map(() => next++) })),
+        segments: blocks.map((block, i) => ({ text: i && lacksSpace(blocks[i - 1].text, block) ? ` ${block.text}` : block.text, refs: (block.citations ?? []).map(() => next++) })),
         results,
         excerpts,
       });
