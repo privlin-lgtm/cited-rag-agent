@@ -236,6 +236,8 @@ describe('runAgent', () => {
     ['a comma inside a number', '1,', '000 euros', '1,000 euros'],
     ['a colon inside a time', '10:', '30', '10:30'],
     ['capitals, before a digit', 'PSD', '2 applies', 'PSD2 applies'],
+    ['a percentage in Chinese text', '费用为5%', '“商户”', '费用为5%“商户”'],
+    ['a bracket in Chinese text', '指令(PSD2)', '30天', '指令(PSD2)30天'],
     ['Chinese text', '根据规则', '汇款人可以取消', '根据规则汇款人可以取消'],
   ])('joins a cited piece after %s with a space only where one is missing', async (_name, before, cited, joined) => {
     const { model } = scripted((so) =>

@@ -96,7 +96,9 @@ const spacedJoins = [
   [/\d[.!?]$/, /^\p{Lu}\p{Ll}/u],
   [/(\p{Ll}|[)%]|[\p{Script=Latin})%][,;:]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
 ];
-const lacksSpace = (before: string, { text, citations }: TextBlock) => Boolean(citations?.length) && spacedJoins.some(([end, start]) => end.test(before) && start.test(text));
+const unspacedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const lacksSpace = (before: string, { text, citations }: TextBlock) =>
+  Boolean(citations?.length) && !unspacedScript.test(before + text) && spacedJoins.some(([end, start]) => end.test(before) && start.test(text));
 
 const reasons = (message: Message, uses: ToolUseBlock[]) => {
   const out: string[] = [];
