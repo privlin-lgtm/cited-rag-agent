@@ -12,6 +12,7 @@ Revised 2026-11-22 after the promotion reviews (#75): the Stack's database line 
 Revised 2026-11-29 with the eval gold set (`fix/evals-gold-set`): feature 11 (43 questions, doc recall@5, the not-found rule, the hand-check fixture).
 Revised 2026-11-29 with the eval modes (`fix/eval-hybrid-rrf`): feature 11 (keyword search and RRF k=60 scored beside semantic, the exact-code table; the thresholds stay on semantic).
 Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywordTerms` and `passages`, `npm run eval -- --trace`).
+Revised 2026-12-21 with Claude Sonnet 5.6 (feature 6, feature 10's overshoot bound, AI features): per-model request settings, 5.5 kept for rollback.
 
 ## Stack
 - **App:** Next.js 16.4.5 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -22,7 +23,7 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
   - It has two drivers: `postgres` (porsager) for real databases, and PGlite (`@electric-sql/pglite` 0.5.15 with `@electric-sql/pglite-pgvector` 0.0.16, pinned exactly and grouped in Dependabot) for tests.
   - Every query is plain SQL with `$n` parameters, so both drivers run the same queries and the same migrations.
 - **Embeddings:** Voyage `voyage-4`, 1024 dimensions, `input_type` set to `document` or `query`, `truncation: false`. Batches hold at most 128 texts, well inside the API's 1,000-text and 320K-token request limits.
-- **LLM:** Anthropic Messages API through `@anthropic-ai/sdk` 1.6.0, model `claude-sonnet-5-5`, overridable by `ANTHROPIC_MODEL`. That value must be a key in `lib/pricing.ts`, or the first request that reads the environment fails (b.14). Validation is lazy: a bad value surfaces on the first page or `/api/health` request, never silently.
+- **LLM:** Anthropic Messages API through `@anthropic-ai/sdk` 1.6.0, model `claude-sonnet-5-6`, overridable by `ANTHROPIC_MODEL`. That value must be a key in `lib/pricing.ts`, or the first request that reads the environment fails (b.14). Validation is lazy: a bad value surfaces on the first page or `/api/health` request, never silently.
 - **Tests:** Vitest. Database tests run on PGlite through the `Db` interface, so CI needs no database service for unit tests.
 - **Why this stack:** the posting names Node.js and React. Next.js keeps the API and UI in one deployable; pgvector keeps vectors beside the relational data; plain SQL keeps every retrieval query readable in an interview.
 
@@ -69,8 +70,9 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
    - **Tested invariant:** joining the blocks with single spaces gives the chunk text with its whitespace collapsed.
    - **Not stored:** blocks are never stored. The check and the excerpt highlight recompute them from the stored chunk.
 6. **Agent.**
-   - **Model call** (b.5, b.6): Sonnet 5.5 with `thinking: { type: "between_tools" }`. That means no up-front thinking, plus short progress updates between tool calls. It is accepted only at effort `high` or below, so effort stays at the API default or `medium`; `xhigh` and `max` are never sent.
-     - `max_tokens` is 2,000 per call.
+   - **Model call** (b.5, b.6): Sonnet 5.6 with `thinking: { type: "adaptive", display: "updates" }` and effort `low`. Thinking can't be turned off on 5.6, and it rejects `between_tools`; `low` is Anthropic's starting point for code that ran with thinking off. `updates` returns the short progress notes between tool calls and needs the beta header `thinking-display-updates-2026-08-18`.
+     - `max_tokens` is 8,000 per call, because thinking counts towards it.
+     - Sonnet 5.5 stays available through `ANTHROPIC_MODEL=claude-sonnet-5-5`, with its own settings: `between_tools`, no effort sent, 2,000 tokens per call.
      - Every assistant message goes back into the conversation unchanged, thinking blocks included.
    - **Tools** (b.4):
      - `search_documents(query, k ≤ 10, document_ids?)`: semantic search.
@@ -82,11 +84,11 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
      - `cache_control` goes on the last block of each round's last tool result from round 2 on, and only the two most recent breakpoints stay marked. The first round's results carry none: most questions make two model calls, so nothing would read a breakpoint on the first round, and a cache write costs 1.25× input against 0.1× for a read, which pays only when a next call happens more than about 28% of the time (about 1 in 7 questions makes a third call).
      - An empty result is a plain-text tool result: "No matching passages."
      - `list_documents` returns plain text only. A tool result never mixes `search_result` blocks with text blocks.
-   - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.5, so it is never sent.
+   - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.6 and 5.5, so it is never sent.
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
-     - `max_tokens` finishes with the answer marked "cut off";
+     - `max_tokens` finishes with the answer marked "cut off"; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
      - `refusal` ends the run with "Claude declined to answer this question" and no citations;
      - anything else throws.
    - **System prompt:**
@@ -95,11 +97,11 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
      - Refined queries should use the documents' own terms.
      - When the documents don't contain the answer, the agent says so plainly.
    - **Voyage failure** (b.15): if embedding the query fails, `search_documents` runs keyword search for that call. The step event carries `fallback: "keyword"`, and the timeline labels it "keyword fallback (embeddings unavailable)".
-   - **The visitor leaves** (validate E2): when the answer stream is cancelled, the run stops before its next model call and before running any more tools. A model call already in flight finishes, so its cost is recorded from its `usage`; the run then ends without an answer, and the $0.10 hold is released as on every other path. Aborting the call in flight would lose its `usage`, and with it the true-up. On Vercel the run is never told that the visitor left (see feature 10's server log), so it finishes instead: at most six more model calls, in practice the cost of a finished question (about $0.03 to $0.05).
+   - **The visitor leaves** (validate E2): when the answer stream is cancelled, the run stops before its next model call and before running any more tools. A model call already in flight finishes, so its cost is recorded from its `usage`; the run then ends without an answer, and the $0.10 hold is released as on every other path. Aborting the call in flight would lose its `usage`, and with it the true-up. On Vercel the run is never told that the visitor left (see feature 10's server log), so it finishes instead: at most six more model calls, in practice the cost of a finished question (about $0.03 to $0.05, measured on Sonnet 5.5).
 7. **Visible steps.** The answer route streams newline-delimited JSON events:
    - `step`: `{ round, reason, tool, input, hits: [{ file, locator, score }], fallback? }`. The `reason` is the progress text Claude returned before the tool call, when there is any.
    - `answer`: text deltas.
-   - `citations`: `{ status, segments, results, excerpts }`: the final answer in text segments, each with the citations attached to it, the check result of every citation, and the excerpts. The client keeps streamed `answer` text as pending until the first `step` of a round arrives (that text was the step's reason) and replaces it with the segments at `citations`.
+   - `citations`: `{ status, segments, results, excerpts }`: the final answer in text segments, each with the citations attached to it (a cited segment that would run into the word or punctuation before it gets the space Sonnet 5.6 sometimes leaves out, in Latin-script text only; after a bare number, a closing bold mark or a closing quote it stays as sent, because `97a` and `1,000` must not be split), the check result of every citation, and the excerpts. The client keeps streamed `answer` text as pending until the first `step` of a round arrives (that text was the step's reason) and replaces it with the segments at `citations`.
    - `done`: `{ model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd, latencyMs }`, with the cost taken from `lib/pricing.ts`.
    - `error`.
    The UI renders them as a live timeline.
@@ -136,9 +138,9 @@ Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywor
       - Questions and uploads are reserved before any model call, and they still count if the call fails. The question is reserved right after the body validates and before the session and document lookup, so a flood does no unthrottled database work.
       - **Budget reservation:** after the scope check, a question adds $0.10 (100,000 micro-dollars) to `anthropic:usd` with the same upsert. If the returned total passes the budget, it takes the $0.10 back and is refused with the reset time. A question therefore starts only while the day's total plus $0.10 stays within the budget, however many start together.
       - **True-up:** cost (in micro-dollars) is added after each model call, from the response's `usage`, and the $0.10 is released when the run ends on any path (complete, cut off, declined, model error, a thrown error, a client that left). The window then holds the actual cost. A run killed by the platform before it ends leaves its $0.10 held until the window expires. So does a release query that fails; the run still ends its stream with `done` and logs a `release_failed` line.
-      - **Overshoot bound:** runs that start together can pass the budget by at most (budget ÷ $0.10) × (a run's cost − $0.10). The 15-an-hour limit per address and the 120 s function cap make that implausible for a demo.
+      - **Overshoot bound:** runs that start together can pass the budget by at most (budget ÷ $0.10) × (a run's cost − $0.10). The 15-an-hour limit per address and the 120 s function cap make that implausible for a demo. On Sonnet 5.6 the output ceiling of one run is 7 calls × 8,000 tokens, or $0.56; on Sonnet 5.5 it was $0.14.
       - **Embedding tokens** are debited as each Voyage response arrives, batch by batch, for uploads and questions alike, so tokens spent before a failure still count. An upload's estimate (feature 2) is checked against the day's total before the first batch.
-    - **Server log:** when a run ends, `handleAsk` writes one `console.info` line of JSON: `event` ("ask"), `status` (`complete`, `cut_off`, `declined`, `error`, or `abandoned` when the visitor left before the answer; on Vercel a run is never told that the visitor left, so it finishes and logs `complete`, and the rest of the run still happens: at most six more model calls, in practice the cost of a finished question (about $0.03 to $0.05). Vercel's `supportsCancellation` was tried and rejected on 2 Nov 2026: it kills the function before the log line and the budget-hold release), `model`, `rounds` (tool rounds run), `toolCalls`, `keywordFallbacks`, the four token counts, `costUsd` and `latencyMs`. It never holds the question, document ids, the session id or the address hash.
+    - **Server log:** when a run ends, `handleAsk` writes one `console.info` line of JSON: `event` ("ask"), `status` (`complete`, `cut_off`, `declined`, `error`, or `abandoned` when the visitor left before the answer; on Vercel a run is never told that the visitor left, so it finishes and logs `complete`, and the rest of the run still happens: at most six more model calls, in practice the cost of a finished question (about $0.03 to $0.05, measured on Sonnet 5.5). Vercel's `supportsCancellation` was tried and rejected on 2 Nov 2026: it kills the function before the log line and the budget-hold release), `model`, `rounds` (tool rounds run), `toolCalls`, `keywordFallbacks`, the four token counts, `costUsd` and `latencyMs`. It never holds the question, document ids, the session id or the address hash.
     - **IP:** the first address in `x-forwarded-for`, which Vercel sets. The hash is HMAC-SHA256 keyed with `IP_HASH_SECRET`, first 16 hex characters.
     - **Messages:** each refusal says which limit was hit, in plain words, and the page adds when it resets in the visitor's local time from `resetsAt`. A model API error shows a plain sentence on the page; its raw text goes to the server log as an `ask_error` line.
 11. **Evals** (M4, b.9).
@@ -234,14 +236,14 @@ create table usage_windows (
 ## AI features
 | Feature | Type | Details |
 |---|---|---|
-| Agentic answer with checked citations | LLM (Claude Sonnet 5.5, tool use + native search-result citations, `between_tools` thinking) | At most 6 tool rounds, at most 2,000 tokens per call. The check is deterministic code, not a model. |
+| Agentic answer with checked citations | LLM (Claude Sonnet 5.6, tool use + native search-result citations, adaptive thinking at `low` effort) | At most 6 tool rounds, at most 8,000 tokens per call. The check is deterministic code, not a model. |
 | Retrieval | Pipeline (Voyage embeddings + pgvector, Postgres full text) | No model judgement; measured by hit@k in CI. |
 
 - **Below threshold:** the citation check is pass or fail, with no confidence band. Failures show as "unchecked", and an answer with no checked citation says so at the top.
 - **When the answer isn't in the documents:** the agent says it couldn't find it, and the answer still shows the steps it took.
 - **Fallback:** if the Anthropic API fails, the route returns the error and the top retrieved excerpts, labelled "no answer generated". If Voyage fails, see feature 6.
-- **Cost per question** (measured): the 12 M3 runs of the four example questions averaged $0.0365 and 7.8 s; three runs on 8 Oct averaged $0.0374 and 7.7 s. Most questions make two model calls (one tool round with two searches, then the answer); about 1 in 7 makes three. A question holds $0.10 of the daily budget while it runs (feature 10).
-- **Ceilings:** the app's daily budget of $1.00 is about 24 questions a day at the measured cost, because the last $0.10 is held for a question in progress. The Anthropic workspace's monthly limit of $20 is the hard stop (D2).
+- **Cost per question** (measured on Sonnet 5.5): the 12 M3 runs of the four example questions averaged $0.0365 and 7.8 s; three runs on 8 Oct averaged $0.0374 and 7.7 s. Most questions make two model calls (one tool round with two searches, then the answer); about 1 in 7 makes three. A question holds $0.10 of the daily budget while it runs (feature 10).
+- **Ceilings:** the app's daily budget of $1.00 is about 24 questions a day at the cost measured on Sonnet 5.5, because the last $0.10 is held for a question in progress. The Anthropic workspace's monthly limit of $20 is the hard stop (D2).
 - **Embeddings:** the corpus is about 0.19M Voyage tokens once (185,476 measured in M2), at $0 inside Voyage's 200M free tokens. Questions cost a few hundred tokens each.
 
 ## Out of scope

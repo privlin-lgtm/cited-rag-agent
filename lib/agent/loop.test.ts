@@ -1,8 +1,10 @@
+import Anthropic from '@anthropic-ai/sdk';
 import type { Message, SearchResultBlockParam, StopReason, TextCitation, ToolResultBlockParam } from '@anthropic-ai/sdk/resources/messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Embedder } from '../embed';
 import { fakeEmbedder } from '../fake-embedder';
-import { runAgent, type AgentEvent, type ModelCall, type ModelParams } from './loop';
+import type { PricedModel } from '../pricing';
+import { anthropicModel, requestSettings, runAgent, type AgentEvent, type ModelCall, type ModelParams } from './loop';
 import { tools } from './tools';
 import { setup, type Fixture } from './test-setup';
 
@@ -10,8 +12,9 @@ let fixture: Fixture;
 
 const usage = { input_tokens: 100, output_tokens: 20, cache_creation_input_tokens: null, cache_read_input_tokens: null };
 const reply = (content: unknown[], stopReason: StopReason | null) =>
-  ({ id: 'msg', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content, stop_reason: stopReason, stop_sequence: null, stop_details: null, usage }) as unknown as Message;
+  ({ id: 'msg', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content, stop_reason: stopReason, stop_sequence: null, stop_details: null, usage }) as unknown as Message;
 const text = (value: string, citations: TextCitation[] | null = null) => ({ type: 'text', text: value, citations });
+const thinking = (value: string) => ({ type: 'thinking', thinking: value, signature: `sig-${value}` });
 const toolUse = (id: string, name: string, input: unknown) => ({ type: 'tool_use', id, name, input, caller: { type: 'direct' } });
 const cite = (index: number, start: number, end = start + 1): TextCitation => ({
   type: 'search_result_location',
@@ -35,9 +38,9 @@ const scripted = (script: (calls: ModelParams[]) => Message | Error) => {
   return { model, calls };
 };
 
-const run = async (model: ModelCall, { scope = fixture.all, embed = fakeEmbedder as Embedder, signal = new AbortController().signal } = {}) => {
+const run = async (model: ModelCall, { scope = fixture.all, embed = fakeEmbedder as Embedder, signal = new AbortController().signal, modelId = 'claude-sonnet-5-6' as PricedModel } = {}) => {
   const events: AgentEvent[] = [];
-  await runAgent({ model, modelId: 'claude-sonnet-5-5', db: fixture.db, embed, scope, sourceUrlOf: () => null, signal }, 'How long to cancel?', (event) => events.push(event));
+  await runAgent({ model, modelId, db: fixture.db, embed, scope, sourceUrlOf: () => null, signal }, 'How long to cancel?', (event) => events.push(event));
   return events;
 };
 
@@ -193,26 +196,114 @@ describe('runAgent', () => {
     expect(citations.results).toMatchObject([{ ok: true }]);
   });
 
+  it('ends in an error that keeps the passages when max_tokens leaves no answer text', async () => {
+    const { model } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use')
+        : reply([{ type: 'thinking', thinking: '', signature: 's' }], 'max_tokens'),
+    );
+    const events = await run(model);
+    expect(ofType(events, 'citations')).toEqual([]);
+    expect(ofType(events, 'error')).toMatchObject([{ message: 'the model reached max_tokens before writing an answer', excerpts: [{ n: 1 }] }]);
+  });
+
+  it.each([
+    ['a word', 'It is', 'designed to support', 'It is designed to support'],
+    ['a colon', 'these categories:', 'knowledge', 'these categories: knowledge'],
+    ['a full stop', 'a provider.', 'Member States', 'a provider. Member States'],
+    ['a space', 'It is ', 'designed', 'It is designed'],
+    ['a line break', 'It says:\n', 'designed', 'It says:\ndesigned'],
+    ['a word, before punctuation', 'within 30 days', ', or later', 'within 30 days, or later'],
+    ['a word, before a bracket', '§ 1005.33', '(b)', '§ 1005.33(b)'],
+    ['a number, before a digit', '1005.', '33', '1005.33'],
+    ['a number, before a letter', 'Article 97', 'a', 'Article 97a'],
+    ['an initial', 'the U.', 'S. rule', 'the U.S. rule'],
+    ['a quote mark', 'called “', 'liquidity cover', 'called “liquidity cover'],
+    ['a hyphen', 'pre-', 'funded', 'pre-funded'],
+    ['bold marks', '**', 'Refund', '**Refund'],
+    ['a word, before a number', 'The sender has', '30 minutes', 'The sender has 30 minutes'],
+    ['a word, before an amount', 'at most', '$50', 'at most $50'],
+    ['a word, before a section sign', 'under', '§ 1005.34', 'under § 1005.34'],
+    ['a colon, before bold text', 'these:', '**Refund**', 'these: **Refund**'],
+    ['a year and full stop', 'in 2018.', 'Member States', 'in 2018. Member States'],
+    ['a closing bracket', '(PSD2)', 'requires', '(PSD2) requires'],
+    ['a numbered paragraph and full stop', '§ 1005.33(a)(1).', 'The sender', '§ 1005.33(a)(1). The sender'],
+    ['a numbered paragraph, before a number', '§ 1005.33(a)(1).', '30 days', '§ 1005.33(a)(1). 30 days'],
+    ['a closing bracket, before bold text', '(PSD2)', '**Refund**', '(PSD2) **Refund**'],
+    ['a percentage, before an amount', 'by 5%.', '$50', 'by 5%. $50'],
+    ['a percentage and full stop', 'by 5%.', 'The fee', 'by 5%. The fee'],
+    ['a percent sign', '5%', 'of the amount', '5% of the amount'],
+    ['a comma inside a number', '1,', '000 euros', '1,000 euros'],
+    ['a colon inside a time', '10:', '30', '10:30'],
+    ['capitals, before a digit', 'PSD', '2 applies', 'PSD2 applies'],
+    ['a percentage in Chinese text', '费用为5%', '“商户”', '费用为5%“商户”'],
+    ['a bracket in Chinese text', '指令(PSD2)', '30天', '指令(PSD2)30天'],
+    ['Chinese text', '根据规则', '汇款人可以取消', '根据规则汇款人可以取消'],
+  ])('joins a cited piece after %s with a space only where one is missing', async (_name, before, cited, joined) => {
+    const { model } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use')
+        : reply([text(before), text(cited, [cite(0, 0)])], 'end_turn'),
+    );
+    const [citations] = ofType(await run(model), 'citations');
+    expect(citations.segments.map((segment) => segment.text).join('')).toBe(joined);
+    expect(citations.segments.map(({ refs }) => refs)).toEqual([[], [0]]);
+    expect(citations.results).toMatchObject([{ ok: true }]);
+  });
+
+  it('adds no space before an uncited piece, which can be the end of a word', async () => {
+    const { model } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use')
+        : reply([text('remittance transfer', [cite(0, 0)]), text('s are covered.')], 'end_turn'),
+    );
+    const [citations] = ofType(await run(model), 'citations');
+    expect(citations.segments.map((segment) => segment.text).join('')).toBe('remittance transfers are covered.');
+  });
+
   it('answers without any search and without citations', async () => {
     const { model } = scripted(() => reply([text('I have nothing to cite.')], 'end_turn'));
     const [citations] = ofType(await run(model), 'citations');
     expect(citations).toMatchObject({ status: 'complete', results: [], excerpts: [] });
   });
 
-  it('makes the call after round 6 with tool_choice none, and never sends any other tool_choice or an effort', async () => {
+  it.each([
+    ['claude-sonnet-5-6', { max_tokens: 8000, thinking: { type: 'adaptive', display: 'updates' }, output_config: { effort: 'low' } }],
+    ['claude-sonnet-5-5', { max_tokens: 2000, thinking: { type: 'between_tools' } }],
+  ] as const)('makes the call after round 6 on %s with tool_choice none, and sends that model its own settings on every call', async (modelId, settings) => {
     const { model, calls } = scripted((so) => (so.length <= 6 ? reply([toolUse(`t${so.length}`, 'list_documents', {})], 'tool_use') : reply([text('Final answer.')], 'end_turn')));
-    const events = await run(model);
+    const events = await run(model, { modelId });
     expect(calls).toHaveLength(7);
     calls.slice(0, 6).forEach((params) => expect(params).not.toHaveProperty('tool_choice'));
     expect(calls[6].tool_choice).toEqual({ type: 'none' });
     expect(calls[6].tools).toHaveLength(4);
     for (const params of calls) {
-      expect(params.thinking).toEqual({ type: 'between_tools' });
-      expect(params.max_tokens).toBe(2000);
-      expect(params.model).toBe('claude-sonnet-5-5');
-      expect(JSON.stringify(params)).not.toMatch(/effort|"type":"any"|"type":"tool"/);
+      expect(params).toMatchObject({ model: modelId, ...settings });
+      expect('output_config' in params).toBe('output_config' in settings);
+      expect(JSON.stringify(params)).not.toMatch(/"type":"any"|"type":"tool"|temperature|top_p|top_k/);
     }
     expect(ofType(events, 'step')).toHaveLength(6);
+  });
+
+  it('shows a progress note from a thinking block as the step reason, ignores empty ones, and passes every block back unchanged', async () => {
+    const first = [thinking(''), thinking('Looking for the cancellation window.'), toolUse('t1', 'list_documents', {}), thinking(''), text('Checking the rule text.'), toolUse('t2', 'list_documents', {})];
+    const second = [thinking(''), toolUse('t3', 'list_documents', {})];
+    const { model, calls } = scripted((so) => (so.length === 1 ? reply(first, 'tool_use') : so.length === 2 ? reply(second, 'tool_use') : reply([thinking('Ready to answer.'), text('Done.')], 'end_turn')));
+    const events = await run(model);
+    expect(ofType(events, 'step').map(({ reason }) => reason)).toEqual(['Looking for the cancellation window.', 'Checking the rule text.', '']);
+    expect(calls[2].messages[1]).toEqual({ role: 'assistant', content: first });
+    expect(calls[2].messages[3]).toEqual({ role: 'assistant', content: second });
+    expect(ofType(events, 'citations')[0].segments).toEqual([{ text: 'Done.', refs: [] }]);
+  });
+
+  it('only ever adds to the conversation, apart from moving cache_control', async () => {
+    const { model, calls } = scripted((so) =>
+      so.length <= 6 ? reply([thinking(`note ${so.length}`), toolUse(`t${so.length}`, 'search_documents', { query: 'cancel a remittance transfer', k: 2 })], 'tool_use') : reply([text('Done.')], 'end_turn'),
+    );
+    await run(model);
+    const plain = calls.map(({ messages }) => JSON.parse(JSON.stringify(messages, (key, value) => (key === 'cache_control' ? undefined : value))));
+    expect(plain).toHaveLength(7);
+    for (let i = 1; i < plain.length; i++) expect(plain[i].slice(0, plain[i - 1].length)).toEqual(plain[i - 1]);
   });
 
   it('throws when the model still asks for a tool on the call after round 6', async () => {
@@ -299,5 +390,26 @@ describe('runAgent', () => {
     expect(toolResults(calls[1])[0]).toMatchObject({ is_error: true });
     expect(searchResults(calls[1])).toEqual([]);
     expect(ofType(events, 'citations')[0].results).toEqual([{ ok: false, reason: 'index' }]);
+  });
+});
+
+describe('anthropicModel', () => {
+  it.each([
+    ['claude-sonnet-5-6', 'thinking-display-updates-2026-08-18'],
+    ['claude-sonnet-5-5', null],
+  ] as const)('asks for progress updates by beta header on %s only when its settings do', async (modelId, beta) => {
+    const sent: { headers: Headers; body: unknown }[] = [];
+    const client = new Anthropic({
+      apiKey: 'test',
+      maxRetries: 0,
+      fetch: async (_url, init) => {
+        sent.push({ headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+        return new Response('{"type":"error","error":{"type":"invalid_request_error","message":"stop here"}}', { status: 400 });
+      },
+    });
+    await expect(anthropicModel(client)({ model: modelId, ...requestSettings[modelId], messages: [] }, () => {})).rejects.toThrow('stop here');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].headers.get('anthropic-beta')).toBe(beta);
+    expect(sent[0].body).toMatchObject({ model: modelId, ...requestSettings[modelId] });
   });
 });

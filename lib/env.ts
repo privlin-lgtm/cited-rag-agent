@@ -10,7 +10,7 @@ export const schema = z.object({
   ANTHROPIC_MODEL: z
     .string()
     .refine((model) => Object.hasOwn(usdPerMTok, model), 'must be a key of lib/pricing.ts')
-    .default('claude-sonnet-5-5'),
+    .default('claude-sonnet-5-6'),
   DAILY_ANTHROPIC_BUDGET_USD: z.coerce.number().positive().default(1),
   IP_HASH_SECRET: z.string().min(1),
   CRON_SECRET: z.string().min(1),

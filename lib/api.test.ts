@@ -20,7 +20,7 @@ let errorLog: MockInstance<Console['error']>;
 
 const usage = { input_tokens: 100, output_tokens: 20, cache_creation_input_tokens: null, cache_read_input_tokens: null };
 const reply = (content: unknown[], stopReason: StopReason) =>
-  ({ id: 'msg', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content, stop_reason: stopReason, stop_sequence: null, stop_details: null, usage }) as unknown as Message;
+  ({ id: 'msg', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content, stop_reason: stopReason, stop_sequence: null, stop_details: null, usage }) as unknown as Message;
 const text = (value: string, citations: unknown[] | null = null) => ({ type: 'text', text: value, citations });
 const toolUse = (id: string, name: string, input: unknown) => ({ type: 'tool_use', id, name, input, caller: { type: 'direct' } });
 const cite = (index: number, start: number) => ({
@@ -49,7 +49,7 @@ const deps = (overrides: Partial<ApiDeps> = {}, session: string | null = 'sess1'
   ipSecret: 'ip-secret',
   cronSecret: 'cron-secret',
   budgetUsd: 1,
-  model: { id: 'claude-sonnet-5-5', call: model },
+  model: { id: 'claude-sonnet-5-6', call: model },
   queryEmbedder: fakeEmbedder,
   documentEmbedder: fakeEmbedder,
   ...overrides,
@@ -118,7 +118,7 @@ describe('POST /api/ask', () => {
     expect(lines.map(({ type }) => type)).toEqual(['answer', 'step', 'answer', 'citations', 'done']);
     expect(lines[1]).toMatchObject({ round: 1, tool: 'search_documents', reason: 'Looking.' });
     expect(lines[3].results).toMatchObject([{ ok: true }]);
-    expect(lines[4]).toMatchObject({ model: 'claude-sonnet-5-5', inputTokens: 200, outputTokens: 40, cacheReadTokens: 0, cacheWriteTokens: 0 });
+    expect(lines[4]).toMatchObject({ model: 'claude-sonnet-5-6', inputTokens: 200, outputTokens: 40, cacheReadTokens: 0, cacheWriteTokens: 0 });
     expect(lines[4].costUsd).toBeCloseTo(0.0008, 8);
     expect(lines[4].latencyMs).toBeGreaterThanOrEqual(0);
     expect(await spent('anthropic:usd')).toBe(800);
@@ -460,7 +460,7 @@ describe('the server log line', () => {
       rounds: 1,
       toolCalls: 1,
       keywordFallbacks: 0,
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       inputTokens: 200,
       outputTokens: 40,
       cacheReadTokens: 0,

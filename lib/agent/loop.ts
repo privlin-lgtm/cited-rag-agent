@@ -1,24 +1,35 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import type { BetaThinkingConfigAdaptive } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type {
   Message,
   MessageParam,
+  OutputConfig,
   SearchResultBlockParam,
+  TextBlock,
   TextBlockParam,
   TextCitation,
+  ThinkingConfigBetweenTools,
   ToolResultBlockParam,
   ToolUseBlock,
   Usage,
 } from '@anthropic-ai/sdk/resources/messages';
 import type { Db } from '../db';
 import type { Embedder } from '../embed';
+import type { PricedModel } from '../pricing';
 import { checkCitations, type CitationCheck, type Excerpt, type SentResult } from './citations';
 import { SYSTEM_PROMPT } from './prompt';
 import { runTool, tools } from './tools';
 
-export type ModelParams = Parameters<Anthropic['messages']['stream']>[0];
+type StreamParams = Parameters<Anthropic['messages']['stream']>[0];
+export type RequestSettings = { max_tokens: number; thinking: ThinkingConfigBetweenTools | BetaThinkingConfigAdaptive; output_config?: OutputConfig };
+export type ModelParams = Omit<StreamParams, keyof RequestSettings> & RequestSettings;
 
 export const MAX_ROUNDS = 6;
-export const MAX_TOKENS = 2000;
+export const requestSettings: Record<PricedModel, RequestSettings> = {
+  'claude-sonnet-5-6': { max_tokens: 8000, thinking: { type: 'adaptive', display: 'updates' }, output_config: { effort: 'low' } },
+  'claude-sonnet-5-5': { max_tokens: 2000, thinking: { type: 'between_tools' } },
+};
+const UPDATES_BETA = 'thinking-display-updates-2026-08-18';
 const EXCERPTS_ON_ERROR = 5;
 
 export type ModelCall = (params: ModelParams, onText: (delta: string) => void) => Promise<Message>;
@@ -26,7 +37,8 @@ export type ModelCall = (params: ModelParams, onText: (delta: string) => void) =
 export const anthropicModel =
   (client: Anthropic): ModelCall =>
   (params, onText) => {
-    const stream = client.messages.stream(params);
+    const updates = 'display' in params.thinking && params.thinking.display === 'updates';
+    const stream = client.messages.stream(params as StreamParams, updates ? { headers: { 'anthropic-beta': UPDATES_BETA } } : undefined);
     stream.on('text', onText);
     return stream.finalMessage();
   };
@@ -52,7 +64,7 @@ export type AgentEvent =
 
 export type AgentDeps = {
   model: ModelCall;
-  modelId: string;
+  modelId: PricedModel;
   db: Db;
   embed: Embedder;
   scope: string[];
@@ -79,11 +91,21 @@ const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlO
     }));
 };
 
+const spacedJoins = [
+  [/([\p{Script=Latin}),;:%]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^\p{Script=Latin}/u],
+  [/\d[.!?]$/, /^\p{Lu}\p{Ll}/u],
+  [/(\p{Ll}|[)%]|[\p{Script=Latin})%][,;:]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
+];
+const unspacedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const lacksSpace = (before: string, { text, citations }: TextBlock) =>
+  Boolean(citations?.length) && !unspacedScript.test(before + text) && spacedJoins.some(([end, start]) => end.test(before) && start.test(text));
+
 const reasons = (message: Message, uses: ToolUseBlock[]) => {
   const out: string[] = [];
   let pending: string[] = [];
   for (const block of message.content) {
     if (block.type === 'text') pending.push(block.text);
+    else if (block.type === 'thinking' && block.thinking) pending.push(block.thinking);
     else if (block.type === 'tool_use') {
       out.push(pending.join(' ').trim());
       pending = [];
@@ -103,10 +125,9 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
     if (deps.signal.aborted) return 'abandoned' as const;
     const params: ModelParams = {
       model: deps.modelId,
-      max_tokens: MAX_TOKENS,
+      ...requestSettings[deps.modelId],
       system: SYSTEM_PROMPT,
       tools,
-      thinking: { type: 'between_tools' },
       messages,
       ...(round === MAX_ROUNDS ? { tool_choice: { type: 'none' as const } } : {}),
     };
@@ -128,13 +149,17 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
 
     if (message.stop_reason === 'end_turn' || message.stop_reason === 'max_tokens') {
       const blocks = message.content.flatMap((block) => (block.type === 'text' ? [block] : []));
+      if (message.stop_reason === 'max_tokens' && !blocks.some(({ text }) => text.trim())) {
+        emit({ type: 'error', message: 'the model reached max_tokens before writing an answer', excerpts: fallbackExcerpts(sent, deps.sourceUrlOf) });
+        return;
+      }
       const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
       const { results, excerpts } = await checkCitations(deps.db, sent, scope, citations, deps.sourceUrlOf);
       let next = 0;
       emit({
         type: 'citations',
         status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off',
-        segments: blocks.map((block) => ({ text: block.text, refs: (block.citations ?? []).map(() => next++) })),
+        segments: blocks.map((block, i) => ({ text: i && lacksSpace(blocks[i - 1].text, block) ? ` ${block.text}` : block.text, refs: (block.citations ?? []).map(() => next++) })),
         results,
         excerpts,
       });

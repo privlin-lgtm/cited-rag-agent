@@ -11,6 +11,7 @@ Run from the repo root.
 - `npm run build`: `next build`. Healthy: `✓ Compiled successfully`, then the route table.
 - `npm run vercel-build`: what Vercel runs instead of `build`: the env check, then on previews the migrations, then `next build`. It refuses to run outside Vercel; locally, use `npm run build`.
 - `npm run migrate`: applies pending `db/migrations/*.sql` to Sandbox through `.env.local`. Two runs at once against one database are safe: each takes an advisory lock and re-checks under it. Healthy: `applied 0001_init.sql` or `nothing to apply`.
+- `npm run compare:models -- --max-usd 5`: asks Sonnet 5.5 and 5.6 every question in `evals/questions.json` through the app's own agent loop on Sandbox, and writes the answers, citations, cost and time side by side to the git-ignored `evals/answers/`. It spends real Anthropic money, so run it only after Paul approves the cost. It starts no further question once `--max-usd` is spent (the pair in progress finishes, so the total can end slightly above it), and stops when one model fails three times in a row (the `.json` then holds the answers so far, and no `.md` is written). `--limit N` takes the first N questions and `--effort medium` changes the effort for 5.6. Healthy: one line per answer, then a summary for each model.
 - `npm run smoke:sql`: runs every statement the app and its scripts issue, through postgres.js on Sandbox, in one transaction that is always rolled back. Run it after any change to SQL, because PGlite hides driver differences. Healthy: one line per statement with its row count, then `rolled back; nothing left behind`.
 - `npm run corpus:fetch`: downloads the corpus into `corpus/files/` and rewrites `corpus/manifest.json`. Needs the network, not `.env.local`. Healthy: one line per document, then `9 documents, 3559380 bytes (3.39 MB)`. A 403 or an HTML answer fails with the URL.
 - `npm run ingest:corpus`: ingests the manifest into the database in `.env.local` (Sandbox). A first run of the nine documents takes about a minute, and a changed `INGEST_VERSION` re-ingests all of them. Healthy: one line per document, then `9 ingested, 0 skipped`, and `0 ingested, 9 skipped` on a rerun.
@@ -43,7 +44,9 @@ Never read `.env`, `.env.local` or `.env.*.local`. `.env.local` holds Sandbox cr
 ## Citations
 - Never display a file or page taken from model text.
 - Check citations block by block, never `cited_text` as one string.
-- Never send forced `tool_choice` to Sonnet 5.5. Keep effort at `high` or below with `between_tools`.
+- Never send forced `tool_choice` to Sonnet 5.6 or 5.5.
+- Each model's `max_tokens`, thinking and effort live in `requestSettings` (`lib/agent/loop.ts`). Sonnet 5.6 rejects `between_tools`; Sonnet 5.5 keeps it, at effort `high` or below.
+- Never edit or drop an earlier message in the loop, thinking blocks included: Sonnet 5.6 answers 400. Moving `cache_control` is allowed.
 
 ## Limits and writes
 - The write routes (`POST /api/ask`, `POST /api/upload`, `DELETE /api/documents/:id`) answer 403 to a request with `Sec-Fetch-Site` cross-site or same-site, or with an `Origin` whose host is not the request's host. curl and tests send neither header and pass. When you call a route by hand, send no `Origin`, or the preview's own.
