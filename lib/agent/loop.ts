@@ -94,7 +94,7 @@ const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlO
 const spacedJoins = [
   [/([\p{Script=Latin}),;:%]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^\p{Script=Latin}/u],
   [/\d[.!?]$/, /^\p{Lu}\p{Ll}/u],
-  [/(\p{Ll}|\p{Script=Latin}[,;:]|\p{Script=Latin}{2}[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
+  [/(\p{Ll}|[)%]|[\p{Script=Latin})%][,;:]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
 ];
 const lacksSpace = (before: string, { text, citations }: TextBlock) => Boolean(citations?.length) && spacedJoins.some(([end, start]) => end.test(before) && start.test(text));
 
