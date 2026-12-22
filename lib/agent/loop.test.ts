@@ -227,6 +227,8 @@ describe('runAgent', () => {
     ['a colon, before bold text', 'these:', '**Refund**', 'these: **Refund**'],
     ['a year and full stop', 'in 2018.', 'Member States', 'in 2018. Member States'],
     ['a closing bracket', '(PSD2)', 'requires', '(PSD2) requires'],
+    ['a numbered paragraph and full stop', '§ 1005.33(a)(1).', 'The sender', '§ 1005.33(a)(1). The sender'],
+    ['a percentage and full stop', 'by 5%.', 'The fee', 'by 5%. The fee'],
     ['a percent sign', '5%', 'of the amount', '5% of the amount'],
     ['a comma inside a number', '1,', '000 euros', '1,000 euros'],
     ['a colon inside a time', '10:', '30', '10:30'],

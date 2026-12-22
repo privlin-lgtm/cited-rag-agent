@@ -30,6 +30,7 @@ export type Row = TokenCounts & {
   cited: string[];
   steps: number;
   blankReasons: number;
+  keywordFallbacks: number;
   costUsd: number;
   latencyMs: number;
 };
@@ -74,6 +75,7 @@ const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Q
     cited: passing.map(({ file, locator }) => `${file} · ${locator}`),
     steps: steps.length,
     blankReasons: steps.filter(({ reason }) => !reason).length,
+    keywordFallbacks: steps.filter(({ fallback }) => fallback).length,
     ...counts,
     costUsd: costUsd(modelId, counts),
     latencyMs,
@@ -117,6 +119,7 @@ export const summary = (rows: Row[]): [string, string][] => {
     ['Declined', String(rows.filter(({ status }) => status === 'declined').length)],
     ['Cut off', String(rows.filter(({ status }) => status === 'cut_off').length)],
     ['Steps with no reason', `${sum(({ blankReasons }) => blankReasons)}/${sum(({ steps }) => steps)}`],
+    ['Keyword fallbacks', String(sum(({ keywordFallbacks }) => keywordFallbacks))],
     ['Total cost', usd(sum(({ costUsd: cost }) => cost))],
     ['Cost per question', usd(sum(({ costUsd: cost }) => cost) / Math.max(1, rows.length))],
     ['Highest cost', usd(Math.max(0, ...rows.map(({ costUsd: cost }) => cost)))],

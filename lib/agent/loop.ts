@@ -92,7 +92,7 @@ const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlO
 };
 
 const spacedJoins = [
-  [/([\p{Script=Latin}),;:%]|[\p{Script=Latin})%]{2}[.!?])$/u, /^\p{Script=Latin}/u],
+  [/([\p{Script=Latin}),;:%]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^\p{Script=Latin}/u],
   [/\d[.!?]$/, /^\p{Lu}\p{Ll}/u],
   [/(\p{Ll}|\p{Script=Latin}[,;:]|\p{Script=Latin}{2}[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
 ];
