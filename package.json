@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "e2e": "next build && playwright test",
     "migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "corpus:fetch": "tsx scripts/corpus-fetch.ts",
     "ingest:corpus": "tsx --env-file-if-exists=.env.local scripts/ingest-corpus.ts",
