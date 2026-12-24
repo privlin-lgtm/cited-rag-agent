@@ -105,7 +105,7 @@ npm run migrate        # apply db/migrations to the database in .env.local
 npm run ingest:corpus  # embed the nine documents (needs Voyage)
 npm run dev            # http://localhost:3000
 npm run lint && npm run typecheck && npm test && npm run build
-npm run e2e            # one browser check that a citation opens the right page (needs Docker, no paid call)
+npm run e2e            # two browser checks: citations open the right page, earlier answers stay (needs Docker, no paid call)
 npm run smoke:sql      # every SQL statement through postgres.js, rolled back
 ```
 

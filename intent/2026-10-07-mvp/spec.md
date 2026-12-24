@@ -215,7 +215,7 @@ Revised 2026-12-24 with earlier answers on screen: feature 15, Screens / routes 
     - **Display only:** `POST /api/ask` still carries one question and the scope. Claude never sees an earlier question or answer, so the cost of a question does not change. A line under the question box says so and asks for a follow-up to be written out in full.
     - **What is kept:** a question that ended in an answer, a decline, an error or excerpts only, with its notice. A question that was refused, or whose connection was lost before any result, is not kept.
     - **Where:** in the page's memory only. A reload clears it, and nothing is stored in the browser or on the server. An excerpt from an upload that has since been deleted stays on screen until then.
-    - **Finding it:** asking scrolls the question box to the top of the window, so the new answer appears where the reader is looking. "Previous answer" and "Go to the question box" link the two places.
+    - **Finding it:** once there is an earlier question, asking scrolls the question box to the top of the window, so the new answer appears where the reader is looking. "Previous answer" and "Go to the question box" link the two places.
     - **Links and screen readers:** each earlier excerpt's id carries its question's number, so a marker opens the excerpt of its own answer. Only the current steps and answer are live regions; the earlier ones are named after their question number.
 
 ## Screens / routes

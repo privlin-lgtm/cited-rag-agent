@@ -38,8 +38,8 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
   const [uploadError, setUploadError] = useState<Notice>();
 
   useLayoutEffect(() => {
-    if (earlier.length > 0) form.current?.scrollIntoView({ block: 'start' });
-  }, [earlier.length]);
+    if (running && earlier.length > 0) form.current?.scrollIntoView({ block: 'start' });
+  }, [running, earlier.length]);
 
   const load = async () => {
     const response = await fetch('/api/documents');
@@ -157,7 +157,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
                 maxLength={MAX_QUESTION}
                 rows={2}
                 placeholder="Ask about remittance rules, PSD2 or Mojaloop…"
-                className="w-full resize-y rounded-lg border border-zinc-300 bg-transparent p-3 text-[15px] focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-zinc-700"
+                className="w-full scroll-mt-4 resize-y rounded-lg border border-zinc-300 bg-transparent p-3 text-[15px] focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-zinc-700"
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {

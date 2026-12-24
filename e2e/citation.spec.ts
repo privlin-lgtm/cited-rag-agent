@@ -70,4 +70,15 @@ test('an earlier answer stays on the page with its own excerpts, and is not sent
 
   await earlier.getByRole('link', { name: 'Go to the question box' }).click();
   await expect(page.getByLabel('Your question')).toBeFocused();
+
+  await page.setViewportSize({ width: 1280, height: 400 });
+  const box = async () => Math.round((await page.getByLabel('Your question').boundingBox())!.y);
+  await page.route('**/api/ask', (route) => route.fulfill({ status: 429, json: { error: 'Try later.' } }), { times: 2 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await ask(page, 'A refused question');
+    await expect(current).toContainText('Try later.');
+    expect(await box()).toBeLessThan(40);
+  }
+  await expect(earlier.getByRole('heading', { level: 3 })).toHaveCount(2);
 });

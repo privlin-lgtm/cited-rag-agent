@@ -145,7 +145,7 @@ From nothing to the spec's four tables:
   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
   - Component tests show each earlier question with its own answer, badge, steps and excerpts, unique ids, no live region, and an excerpts-only answer that keeps its notice and passages.
   - `e2e/citation.spec.ts` asks two questions: the second request carries only the second question, the first answer stays with working markers, and no id is used twice.
-  - At 1280 and 390 px, the question box is at the top of the window after each new question, and nothing scrolls sideways.
+  - At 1280 and 390 px, from the second answer on, the question box is at the top of the window after each new question, also after a refused one, and nothing scrolls sideways.
 
 ## Risks
 1. **M3 slips past Thursday morning:** the walk-through and the application move to Thursday afternoon; the planning session flags it as soon as it's clear.
