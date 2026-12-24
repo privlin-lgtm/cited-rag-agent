@@ -147,6 +147,7 @@ it('reads an answer as not found from its first sentence', () => {
     'The documents (v1.2) do not cover that.',
     '**PSD3**\n\nThe documents do not cover PSD3.',
     '## PSD3\n\nThe documents do not cover PSD3.',
+    '**The documents do not cover PSD3**\n\nPSD2 is the closest match.',
     'That question is outside what I can answer here: I only answer from a library of documents.',
   ])
     expect(saysNotFound(text), text).toBe(true);
@@ -157,6 +158,9 @@ it('reads an answer as not found from its first sentence', () => {
     'Adults should take 600 IU of vitamin D. The documents do not cover this.',
     'Canberra.',
     'Yes, all day. The documents do not say more.',
+    'Vitamin D by age:\n\n- Adults: 600 IU\n\nThe documents do not cover this.',
+    '| Age | Dose |\n|---|---|\n| Adults | 600 IU |\n\nThe documents do not cover this.',
+    '**30 minutes.**\n\nThe documents do not say more.',
     'Yes, all day.\n\n| Day | Rain |\n|---|---|\n| Friday | not in the documents |',
     '',
   ])
