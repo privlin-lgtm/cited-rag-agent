@@ -283,6 +283,14 @@ describe('ExcerptsPanel', () => {
     expect(renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt('regulation-e-subpart-b.txt', marked)]} noAnswer={false} />)).toContain('&lt;sup&gt;2&lt;/sup&gt;');
   });
 
+  it('links a PDF excerpt to its cited page and any other file to the document', () => {
+    const link = (file: string, locator: string) =>
+      renderToStaticMarkup(<ExcerptsPanel excerpts={[{ ...excerpt(file, blocks), locator, sourceUrl: 'https://example.org/source' }]} noAnswer={false} />).match(/href="([^"]*)"/)?.[1];
+    expect(link('guide.pdf', 'p. 12')).toBe('https://example.org/source#page=12');
+    expect(link('regulation-e-subpart-b.txt', 'lines 1–4')).toBe('https://example.org/source');
+    expect(link('settlement-basic-concepts.md', '§ Intro')).toBe('https://example.org/source');
+  });
+
   it('shows the stored text of other files as it is', () => {
     const html = panel('regulation-e-subpart-b.txt');
     expect(html).toContain('**Note:** see [Generic Transaction Patterns](#generic-transaction-patterns).');

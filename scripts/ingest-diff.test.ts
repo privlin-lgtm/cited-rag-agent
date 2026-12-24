@@ -1,14 +1,15 @@
 import { readdir } from 'node:fs/promises';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Db } from '../lib/db';
 import { INGEST_VERSION } from '../lib/ingest';
 import { makePdf } from '../lib/test-pdf';
-import { diffIngest, hasLoss, lostText, pipelineAt, report, withoutOverlap, workingTree, type Pipeline, type Source } from './ingest-diff';
+import { diffIngest, hasLoss, lostText, pipelineAt, report, scratchDb, withoutOverlap, workingTree, type Pipeline, type Source } from './ingest-diff';
 
 const text = (value: string): Uint8Array => new TextEncoder().encode(value);
 const edited = (edit: (data: Uint8Array) => Uint8Array): Pipeline => ({
   version: workingTree.version + 1,
   extract: (kind, data) => workingTree.extract(kind, edit(data)),
-  ingestDocument: (db, embed, input, version) => workingTree.ingestDocument(db, embed, { ...input, data: edit(input.data) }, version),
+  ingestDocument: (db, embed, input) => workingTree.ingestDocument(db, embed, { ...input, data: edit(input.data) }),
 });
 const without = (part: string) => (data: Uint8Array) => text(new TextDecoder().decode(data).replace(part, ''));
 
@@ -16,12 +17,20 @@ const pages = ['alpha', 'bravo', 'charlie'].map((name) => [`Page ${name} opens h
 const pdf: Source = { filename: 'guide.pdf', kind: 'pdf', data: makePdf(pages) };
 const rules: Source = { filename: 'rules.txt', kind: 'txt', data: text('Article 97\n\nThe first rule applies.\n\nArticle 97\n\nThe second rule applies.') };
 
-const diffOf = async (head: Pipeline, source: Source) => (await diffIngest(workingTree, head, [source]))[0];
+let db: Db;
+beforeAll(async () => {
+  db = await scratchDb();
+});
+const diffAll = async (head: Pipeline, sources: Source[]) => {
+  await db.query('delete from documents');
+  return diffIngest(db, workingTree, head, sources);
+};
+const diffOf = async (head: Pipeline, source: Source) => (await diffAll(head, [source]))[0];
 const passage = (content: string) => ({ locator: 'p. 1', content });
 
-describe('diffIngest', { timeout: 60_000 }, () => {
+describe('diffIngest', () => {
   it('finds no change and no loss when both sides are the same', async () => {
-    const diffs = await diffIngest(workingTree, workingTree, [pdf, rules]);
+    const diffs = await diffAll(workingTree, [pdf, rules]);
     expect(diffs.map(({ filename }) => filename)).toEqual(['guide.pdf', 'rules.txt']);
     for (const diff of diffs) {
       expect(diff.head).toEqual(diff.base);
