@@ -30,7 +30,7 @@ export const EarlierQuestions = memo(function EarlierQuestions({ earlier }: { ea
               <details>
                 <summary className="cursor-pointer text-xs text-indigo-700 dark:text-indigo-300">Steps ({run.steps.length})</summary>
                 <div className="mt-2">
-                  <Timeline steps={run.steps} running={false} answered={Boolean(run.citations)} earlier={i + 1} />
+                  <Timeline steps={run.steps} running={false} answered earlier={i + 1} />
                 </div>
               </details>
             </div>

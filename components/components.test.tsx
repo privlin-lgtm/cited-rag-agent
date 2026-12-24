@@ -510,6 +510,12 @@ describe('EarlierQuestions', () => {
     for (const text of ['The budget for today is used up.', 'excerpts, not a written answer', 'Retrieved passages (no answer generated)', 'Cancel within 30 minutes.']) expect(html).toContain(text);
   });
 
+  it('says no search ran, not that searches will appear, when the question failed before its first step', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, error: { type: 'error', message: 'Overloaded', excerpts: [] } } });
+    expect(html).toContain('No search ran for this question.');
+    expect(html).not.toContain('Searches appear here');
+  });
+
   it('keeps the error and the passages of a question that got no answer', () => {
     const html = list({ question: 'One?', run: { ...initialRun, steps: [step()], error: { type: 'error', message: 'Overloaded', excerpts: [excerpt] } } });
     for (const text of ['No answer generated.', 'Overloaded', 'Cancel within 30 minutes.']) expect(html).toContain(text);
