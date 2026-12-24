@@ -93,7 +93,7 @@ Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open so
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
-     - `max_tokens` finishes with the answer marked "cut off"; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
+     - `max_tokens` finishes with the answer marked "cut off" in the header badge, which is then never green, with a line saying it stopped before the end; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
      - `refusal` ends the run with "Claude declined to answer this question" and no citations;
      - anything else throws.
    - **System prompt:**
@@ -123,7 +123,15 @@ Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open so
      - File and locator come from the database, never from the model's text.
      - A chunk cited through several indices is shown once, with all its cited sentences highlighted.
      - A failed citation shows in red as "unchecked", never as checked.
-     - The answer header reads "N of M citations checked". An answer that cites nothing (such as a plain "the documents don't cover this") reads "no citations" in a neutral badge; red is kept for answers whose citations were given and none passed the check. A refusal by the model (stop reason `refusal`) shows only "Claude declined to answer this question.", with no badge.
+     - The answer header reads "N of M citations checked". It is green only when the answer is complete, every citation passed and no sentence that needs a citation lacks one; otherwise it is amber and says why ("cut off", "2 sentences without a citation").
+     - **Sentences without a citation:** each one is marked "no citation" in the answer (`lib/uncited.ts`). A sentence counts as cited when any part of it is inside a cited block, and a table row is one sentence. Headings, lead-ins ending in a colon, questions, statements about what the documents don't say or what was searched, and signposts such as "Two conditions apply." when a cited sentence comes next need none. A heading that states a time, an amount or a claim with a common verb counts as a sentence. These are wording rules, not a judgement of meaning, and are kept short on purpose: some honest statements are marked, and an unusual claim can slip through. Known misses:
+       - a claim that shares a sentence with a cited part
+       - a claim joined to a statement about the documents ("The documents don't cover this, and refunds arrive the next day.", "A PIN blocks fraud: the documents don't cover it.") when it has none of the common verbs in the rule, such as "is", "must" or "costs", and no figure with a unit, or when it opens with "if", "how" or a similar word, or follows "which", "whereas" or "unless" with no comma
+       - "it", "they" or "which" after such a statement in the same sentence ("I searched for Zelle, but it doesn't mention fees."), which is read as the documents
+       - a claim worded as what the documents hold ("the library covers losses", "the guide mentions no limit"), or written as a lead-in, a question or a short heading without a common verb
+
+       A cited block that covers several sentences counts for all of them.
+     - A complete answer that cites nothing and has no sentence that needs a citation (such as a plain "the documents don't cover this") reads "no citations" in a neutral badge; red is kept for answers whose citations were given and none passed the check. A refusal by the model (stop reason `refusal`) shows only "Claude declined to answer this question.", with no badge.
      - **No answer in the documents:** the answer says so plainly, says what was searched for, and suggests one more specific question the documents could answer. A question, asked or suggested, needs no citation, so this answer still reads "no citations".
      - **More than one jurisdiction:** when a question could fall under more than one jurisdiction's rules (such as US Regulation E and the EU's PSD2) and does not say which, the answer covers each one separately under its own name, each with its own citations. If that would make the answer long, it gives a short version of each and asks which one the user means.
      - **Nothing from outside the documents:** when a question asks for something the documents don't hold (an uncited tip, advice, a guess), the answer covers the part they do hold and declines the rest in one sentence, without supplying it, even labelled.
