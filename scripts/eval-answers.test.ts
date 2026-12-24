@@ -165,6 +165,7 @@ it('reads an answer as not found from its first sentence', () => {
     'A consumer has 60 days to report an error under Regulation E. The documents do not cover domestic debit cards.',
     'Adults should take 600 IU of vitamin D. The documents do not cover this.',
     'Canberra.',
+    'I can only answer from the documents: a sender has 30 minutes to cancel.',
     'Yes, all day. The documents do not say more.',
     'Vitamin D by age:\n\n- Adults: 600 IU\n\nThe documents do not cover this.',
     '| Age | Dose |\n|---|---|\n| Adults | 600 IU |\n\nThe documents do not cover this.',
