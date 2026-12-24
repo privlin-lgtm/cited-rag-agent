@@ -3,6 +3,7 @@ import type { Message, SearchResultBlockParam, StopReason, TextCitation, ToolRes
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Embedder } from '../embed';
 import { fakeEmbedder } from '../fake-embedder';
+import { RESERVE_MICRO_USD } from '../limits';
 import type { PricedModel } from '../pricing';
 import { anthropicModel, requestSettings, runAgent, type AgentEvent, type ModelCall, type ModelParams } from './loop';
 import { tools } from './tools';
@@ -13,6 +14,7 @@ let fixture: Fixture;
 const usage = { input_tokens: 100, output_tokens: 20, cache_creation_input_tokens: null, cache_read_input_tokens: null };
 const reply = (content: unknown[], stopReason: StopReason | null) =>
   ({ id: 'msg', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content, stop_reason: stopReason, stop_sequence: null, stop_details: null, usage }) as unknown as Message;
+const costing = (usd: number, message: Message): Message => ({ ...message, usage: { ...message.usage, input_tokens: (usd * 1e6) / 2, output_tokens: 0 } });
 const text = (value: string, citations: TextCitation[] | null = null) => ({ type: 'text', text: value, citations });
 const thinking = (value: string) => ({ type: 'thinking', thinking: value, signature: `sig-${value}` });
 const toolUse = (id: string, name: string, input: unknown) => ({ type: 'tool_use', id, name, input, caller: { type: 'direct' } });
@@ -304,6 +306,49 @@ describe('runAgent', () => {
     const plain = calls.map(({ messages }) => JSON.parse(JSON.stringify(messages, (key, value) => (key === 'cache_control' ? undefined : value))));
     expect(plain).toHaveLength(7);
     for (let i = 1; i < plain.length; i++) expect(plain[i].slice(0, plain[i - 1].length)).toEqual(plain[i - 1]);
+  });
+
+  describe('once the run has spent its hold', () => {
+    const HOLD = RESERVE_MICRO_USD / 1e6;
+    const search = (id: string) => reply([toolUse(id, 'search_documents', { query: 'cancel a remittance transfer', k: 2 })], 'tool_use');
+    const refusals = (events: AgentEvent[]) => ofType(events, 'step').map(({ error }) => Boolean(error?.includes('reached its spending limit')));
+
+    it('runs no more tools, asks for the answer without changing tool_choice, and marks it cut off with its citations checked', async () => {
+      const embed = vi.fn(fakeEmbedder);
+      const { model, calls } = scripted((so) =>
+        so.length === 1 ? costing(HOLD / 2, search('t1')) : so.length === 2 ? costing(HOLD / 2, search('t2')) : reply([text('Cancel within 30 minutes.', [cite(0, 0)])], 'end_turn'),
+      );
+      const events = await run(model, { embed });
+      expect(calls).toHaveLength(3);
+      expect(embed).toHaveBeenCalledOnce();
+      expect(refusals(events)).toEqual([false, true]);
+      expect(toolResults(calls[2]).map(({ tool_use_id, is_error }) => [tool_use_id, is_error])).toEqual([
+        ['t1', undefined],
+        ['t2', true],
+      ]);
+      expect(calls[2]).not.toHaveProperty('tool_choice');
+      expect(ofType(events, 'citations')).toMatchObject([{ status: 'cut_off', results: [{ ok: true }] }]);
+    });
+
+    it('sends tool_choice none when the model asks for a tool again', async () => {
+      const { model, calls } = scripted((so) => (so.length === 1 ? costing(HOLD, search('t1')) : so.length === 2 ? search('t2') : reply([text('I could not finish searching.')], 'end_turn')));
+      const events = await run(model);
+      expect(calls.map(({ tool_choice }) => tool_choice)).toEqual([undefined, undefined, { type: 'none' }]);
+      expect(refusals(events)).toEqual([true, true]);
+      expect(ofType(events, 'citations')[0].status).toBe('cut_off');
+    });
+
+    it('keeps searching just below the hold', async () => {
+      const { model } = scripted((so) => (so.length === 1 ? costing(HOLD - 0.000002, search('t1')) : reply([text('Done.')], 'end_turn')));
+      const events = await run(model);
+      expect(refusals(events)).toEqual([false]);
+      expect(ofType(events, 'citations')[0].status).toBe('complete');
+    });
+
+    it('leaves an answer complete when the call that passes the hold is the answer itself', async () => {
+      const { model } = scripted((so) => (so.length === 1 ? search('t1') : costing(HOLD * 2, reply([text('Done.')], 'end_turn'))));
+      expect(ofType(await run(model), 'citations')[0].status).toBe('complete');
+    });
   });
 
   it('throws when the model still asks for a tool on the call after round 6', async () => {

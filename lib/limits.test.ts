@@ -85,23 +85,23 @@ describe('reserveUpload', () => {
 const windowTotal = async (bucket: string) => (await db.query<{ count: number }>('select count::float8 as count from usage_windows where bucket = $1', [bucket]))[0]?.count ?? 0;
 
 describe('reserveBudget and releaseBudget', () => {
-  it('holds $0.10 per question and refuses once the held total would pass the budget, in micro-dollars', async () => {
+  it('holds $0.25 per question and refuses once the held total would pass the budget, in micro-dollars', async () => {
     await addCost(db, 0.4, now);
-    await addCost(db, 0.35, now);
+    await addCost(db, 0.1, now);
     await reserveBudget(db, 1, now);
     await reserveBudget(db, 1, now);
-    expect(await windowTotal('anthropic:usd')).toBe(750_000 + 2 * RESERVE_MICRO_USD);
+    expect(await windowTotal('anthropic:usd')).toBe(500_000 + 2 * RESERVE_MICRO_USD);
     const error = await limited(() => reserveBudget(db, 1, now));
-    expect(await windowTotal('anthropic:usd')).toBe(750_000 + 2 * RESERVE_MICRO_USD);
+    expect(await windowTotal('anthropic:usd')).toBe(500_000 + 2 * RESERVE_MICRO_USD);
     expect(error.message).toBe("The demo's question budget for today is used up, or held by questions other visitors are asking right now.");
     expect(error.resetsAt.toISOString()).toBe('2026-10-08T00:00:00.000Z');
     await reserveBudget(db, 1, new Date('2026-10-08T00:00:01Z'));
   });
 
-  it('takes the $0.10 back when it refuses, and leaves the window as it was', async () => {
-    await addCost(db, 0.95, now);
+  it('takes the $0.25 back when it refuses, and leaves the window as it was', async () => {
+    await addCost(db, 0.76, now);
     await limited(() => reserveBudget(db, 1, now));
-    expect(await windowTotal('anthropic:usd')).toBe(950_000);
+    expect(await windowTotal('anthropic:usd')).toBe(760_000);
   });
 
   it('refuses when the spend alone has reached the budget', async () => {

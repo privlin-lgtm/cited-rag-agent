@@ -15,10 +15,11 @@ import type {
 } from '@anthropic-ai/sdk/resources/messages';
 import type { Db } from '../db';
 import type { Embedder } from '../embed';
-import type { PricedModel } from '../pricing';
+import { RESERVE_MICRO_USD } from '../limits';
+import { costUsd, tokenCounts, type PricedModel } from '../pricing';
 import { checkCitations, type CitationCheck, type Excerpt, type SentResult } from './citations';
 import { SYSTEM_PROMPT } from './prompt';
-import { runTool, tools } from './tools';
+import { failed, runTool, tools } from './tools';
 
 type StreamParams = Parameters<Anthropic['messages']['stream']>[0];
 export type RequestSettings = { max_tokens: number; thinking: ThinkingConfigBetweenTools | BetaThinkingConfigAdaptive; output_config?: OutputConfig };
@@ -31,6 +32,7 @@ export const requestSettings: Record<PricedModel, RequestSettings> = {
 };
 const UPDATES_BETA = 'thinking-display-updates-2026-08-18';
 const EXCERPTS_ON_ERROR = 5;
+const OVER_HOLD = 'Not run: this question has reached its spending limit, so the answer has to come from the results so far, with no more tool calls.';
 
 export type ModelCall = (params: ModelParams, onText: (delta: string) => void) => Promise<Message>;
 
@@ -125,6 +127,8 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
   const messages: MessageParam[] = [{ role: 'user', content: [{ type: 'text', text: question }] }];
   const sent: SentResult[] = [];
   const breakpoints: Breakpoint[] = [];
+  let spentUsd = 0;
+  let refusedRounds = 0;
 
   for (let round = 0; ; round++) {
     if (deps.signal.aborted) return 'abandoned' as const;
@@ -134,7 +138,7 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       system: SYSTEM_PROMPT,
       tools,
       messages,
-      ...(round === MAX_ROUNDS ? { tool_choice: { type: 'none' as const } } : {}),
+      ...(round === MAX_ROUNDS || refusedRounds > 1 ? { tool_choice: { type: 'none' as const } } : {}),
     };
     let message: Message;
     try {
@@ -144,6 +148,7 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       return;
     }
     emit({ type: 'usage', anthropic: message.usage });
+    spentUsd += costUsd(deps.modelId, tokenCounts(message.usage));
     messages.push({ role: 'assistant', content: message.content });
     if (deps.signal.aborted) return 'abandoned' as const;
 
@@ -162,7 +167,7 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       const { results, excerpts } = await checkCitations(deps.db, sent, scope, citations, deps.sourceUrlOf);
       emit({
         type: 'citations',
-        status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off',
+        status: message.stop_reason === 'end_turn' && !refusedRounds ? 'complete' : 'cut_off',
         segments: answerSegments(blocks),
         results,
         excerpts,
@@ -176,7 +181,9 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
     const uses = message.content.filter((block): block is ToolUseBlock => block.type === 'tool_use');
     if (!uses.length) throw new Error('the model stopped for a tool call but sent no tool_use block');
     const texts = reasons(message, uses);
-    const runs = await Promise.all(uses.map((use) => runTool({ db: deps.db, embed: deps.embed, scope }, use.name, use.input)));
+    const overHold = spentUsd * 1e6 >= RESERVE_MICRO_USD;
+    if (overHold) refusedRounds++;
+    const runs = await Promise.all(uses.map((use) => (overHold ? failed(use.input, OVER_HOLD) : runTool({ db: deps.db, embed: deps.embed, scope }, use.name, use.input))));
     const toolResults: ToolResultBlockParam[] = uses.map((use, i) => {
       const run = runs[i];
       for (const entry of run.entries) sent.push({ ...entry, index: sent.length, round: round + 1 });

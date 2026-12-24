@@ -5,7 +5,7 @@ import { setup, type Fixture } from './agent/test-setup';
 import { handleAsk, handleCleanup, handleDelete, handleDocuments, handleUpload, type ApiDeps } from './api';
 import type { Embedder } from './embed';
 import { fakeEmbedder } from './fake-embedder';
-import { addCost, addEmbedTokens, clientKey, EMBED_TOKENS_PER_DAY, reserveQuestion, reserveUpload } from './limits';
+import { addCost, addEmbedTokens, clientKey, EMBED_TOKENS_PER_DAY, RESERVE_MICRO_USD, reserveQuestion, reserveUpload } from './limits';
 import { makePdf } from './test-pdf';
 import { ingestUpload } from './upload';
 
@@ -21,6 +21,7 @@ let errorLog: MockInstance<Console['error']>;
 const usage = { input_tokens: 100, output_tokens: 20, cache_creation_input_tokens: null, cache_read_input_tokens: null };
 const reply = (content: unknown[], stopReason: StopReason) =>
   ({ id: 'msg', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content, stop_reason: stopReason, stop_sequence: null, stop_details: null, usage }) as unknown as Message;
+const costing = (usd: number, message: Message): Message => ({ ...message, usage: { ...message.usage, input_tokens: (usd * 1e6) / 2, output_tokens: 0 } });
 const text = (value: string, citations: unknown[] | null = null) => ({ type: 'text', text: value, citations });
 const toolUse = (id: string, name: string, input: unknown) => ({ type: 'tool_use', id, name, input, caller: { type: 'direct' } });
 const cite = (index: number, start: number) => ({
@@ -135,17 +136,17 @@ describe('POST /api/ask', () => {
     expect(await spent('anthropic:usd')).toBe(400);
   });
 
-  it('still ends the stream with a done line and closes it when releasing the $0.10 hold fails, and logs the failure', async () => {
+  it('still ends the stream with a done line and closes it when releasing the hold fails, and logs the failure', async () => {
     const db: ApiDeps['db'] = {
       ...fixture.db,
-      query: (text, params) => (params?.[0] === 'anthropic:usd' && params[2] === -100_000 ? Promise.reject(new Error('Neon blip')) : fixture.db.query(text, params)),
+      query: (text, params) => (params?.[0] === 'anthropic:usd' && params[2] === -RESERVE_MICRO_USD ? Promise.reject(new Error('Neon blip')) : fixture.db.query(text, params)),
     };
     script = () => reply([text('Cancel within 30 minutes.')], 'end_turn');
     const lines = await events(await handleAsk(askRequest({ question: 'How long to cancel?' }), deps({ db })));
     expect(lines.map(({ type }) => type)).toEqual(['answer', 'citations', 'done']);
     expect(info).toHaveBeenCalledOnce();
     expect(errorLog.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ event: 'release_failed', message: 'Error: Neon blip' }]);
-    expect(await spent('anthropic:usd')).toBe(100_400);
+    expect(await spent('anthropic:usd')).toBe(RESERVE_MICRO_USD + 400);
   });
 
   it('shows a plain spending sentence, not the SDK JSON, when the workspace usage limit is reached, and logs the raw text', async () => {
@@ -192,17 +193,17 @@ describe('POST /api/ask', () => {
     expect(await spent('anthropic:usd')).toBe(1_000_000);
   });
 
-  it('refuses a question with $0.95 spent, before any model call, and leaves the window at $0.95', async () => {
-    await addCost(fixture.db, 0.95, NOW);
+  it('refuses a question with $0.76 spent, before any model call, and leaves the window at $0.76', async () => {
+    await addCost(fixture.db, 0.76, NOW);
     const response = await handleAsk(askRequest({ question: 'Anything?' }), deps());
     expect(response.status).toBe(429);
     expect(await response.json()).toMatchObject({ error: expect.stringContaining('question budget for today is used up'), resetsAt: '2026-10-08T00:00:00.000Z' });
     expect(modelCalls).toHaveLength(0);
-    expect(await spent('anthropic:usd')).toBe(950_000);
+    expect(await spent('anthropic:usd')).toBe(760_000);
   });
 
-  it('starts exactly one of ten simultaneous questions from ten addresses when $0.85 is spent', async () => {
-    await addCost(fixture.db, 0.85, NOW);
+  it('starts exactly one of ten simultaneous questions from ten addresses when $0.70 is spent', async () => {
+    await addCost(fixture.db, 0.7, NOW);
     let open!: () => void;
     gate = new Promise((resolve) => (open = resolve));
     const responses = await Promise.all(Array.from({ length: 10 }, (_, i) => handleAsk(askRequest({ question: 'How long to cancel?' }, `203.0.113.${i + 10}`), deps())));
@@ -211,7 +212,7 @@ describe('POST /api/ask', () => {
     open();
     await events(responses.find(({ status }) => status === 200) as Response);
     expect(modelCalls).toHaveLength(1);
-    expect(await spent('anthropic:usd')).toBe(850_000 + 400);
+    expect(await spent('anthropic:usd')).toBe(700_000 + 400);
   });
 
   it.each([
@@ -230,7 +231,7 @@ describe('POST /api/ask', () => {
     let open!: () => void;
     gate = new Promise((resolve) => (open = resolve));
     const response = await handleAsk(askRequest({ question: 'How long to cancel?' }), deps());
-    expect(await spent('anthropic:usd')).toBe(100_000);
+    expect(await spent('anthropic:usd')).toBe(RESERVE_MICRO_USD);
     await response.body?.cancel();
     open();
     await vi.waitFor(async () => expect(await spent('anthropic:usd')).toBe(400));
@@ -284,6 +285,20 @@ describe('POST /api/ask', () => {
     expect(JSON.parse(String(errorLog.mock.calls[0][0]))).toEqual({ event: 'ask_error', message: 'the model stopped for a tool call but sent no tool_use block' });
     expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ event: 'ask', status: 'error' });
     expect(await spent('anthropic:usd')).toBe(400);
+  });
+
+  it('stops searching once the run has spent its hold, sends the answer as cut off, and leaves the actual cost in the window', async () => {
+    script = (calls) =>
+      calls.length === 1
+        ? costing(0.25, reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 3 })], 'tool_use'))
+        : reply([text('I could not finish searching.')], 'end_turn');
+    const lines = await events(await handleAsk(askRequest({ question: 'How long to cancel?' }), deps()));
+    expect(lines.map(({ type }) => type)).toEqual(['step', 'answer', 'citations', 'done']);
+    expect(lines[0]).toMatchObject({ hits: [], error: expect.stringContaining('reached its spending limit') });
+    expect(lines[2]).toMatchObject({ status: 'cut_off' });
+    expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ event: 'ask', status: 'cut_off' });
+    expect(await spent('anthropic:usd')).toBe(250_400);
+    expect(await spent('embed:tokens')).toBe(0);
   });
 
   it("answers 400 for a document id outside the session, another session's upload included, and reserves no budget", async () => {
