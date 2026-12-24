@@ -60,7 +60,7 @@ export type StepEvent = {
 export type AgentEvent =
   | StepEvent
   | { type: 'answer'; text: string }
-  | { type: 'citations'; status: 'complete' | 'cut_off' | 'declined'; segments: { text: string; refs: number[] }[]; results: CitationCheck[]; excerpts: Excerpt[] }
+  | { type: 'citations'; status: 'complete' | 'cut_off' | 'declined'; stopped?: 'spending'; segments: { text: string; refs: number[] }[]; results: CitationCheck[]; excerpts: Excerpt[] }
   | { type: 'error'; message: string; excerpts: Excerpt[] }
   | { type: 'usage'; anthropic: Usage };
 
@@ -165,9 +165,11 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       }
       const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
       const { results, excerpts } = await checkCitations(deps.db, sent, scope, citations, deps.sourceUrlOf);
+      const finished = message.stop_reason === 'end_turn';
       emit({
         type: 'citations',
-        status: message.stop_reason === 'end_turn' && !refusedRounds ? 'complete' : 'cut_off',
+        status: finished && !refusedRounds ? 'complete' : 'cut_off',
+        ...(finished && refusedRounds ? { stopped: 'spending' as const } : {}),
         segments: answerSegments(blocks),
         results,
         excerpts,

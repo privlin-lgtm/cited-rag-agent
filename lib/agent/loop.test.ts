@@ -327,7 +327,7 @@ describe('runAgent', () => {
         ['t2', true],
       ]);
       expect(calls[2]).not.toHaveProperty('tool_choice');
-      expect(ofType(events, 'citations')).toMatchObject([{ status: 'cut_off', results: [{ ok: true }] }]);
+      expect(ofType(events, 'citations')).toMatchObject([{ status: 'cut_off', stopped: 'spending', results: [{ ok: true }] }]);
     });
 
     it('sends tool_choice none when the model asks for a tool again', async () => {
@@ -336,6 +336,13 @@ describe('runAgent', () => {
       expect(calls.map(({ tool_choice }) => tool_choice)).toEqual([undefined, undefined, { type: 'none' }]);
       expect(refusals(events)).toEqual([true, true]);
       expect(ofType(events, 'citations')[0].status).toBe('cut_off');
+    });
+
+    it('reports an answer that then reaches max_tokens as cut off, not as finished', async () => {
+      const { model } = scripted((so) => (so.length === 1 ? costing(HOLD, search('t1')) : reply([text('A sender can')], 'max_tokens')));
+      const [citations] = ofType(await run(model), 'citations');
+      expect(citations.status).toBe('cut_off');
+      expect(citations).not.toHaveProperty('stopped');
     });
 
     it('keeps searching just below the hold', async () => {

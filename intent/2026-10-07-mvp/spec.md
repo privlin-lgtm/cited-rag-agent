@@ -18,7 +18,7 @@ Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm r
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or protected PDF is refused with a 422).
-Revised 2026-12-24 with the question hold: features 6 and 10 and Cost per question ($0.25 held, and no more tools once a run has spent it).
+Revised 2026-12-24 with the question hold: features 6, 7 and 10, Cost per question and Ceilings ($0.25 held, and no more tools once a run has spent it).
 
 ## Stack
 - **App:** Next.js 16.5.3 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -93,7 +93,7 @@ Revised 2026-12-24 with the question hold: features 6 and 10 and Cost per questi
      - An empty result is a plain-text tool result: "No matching passages."
      - `list_documents` returns plain text only. A tool result never mixes `search_result` blocks with text blocks.
    - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.6 and 5.5, so it is never sent.
-   - **Spending stop:** after each model call the loop adds up the run's cost. When Claude asks for tools and the run has already spent its hold (feature 10), none of them runs: each gets an error result saying the spending limit is reached, its step shows the same sentence, and Claude is called again to answer from the results it has. That call keeps `tool_choice` as it was, because changing it empties the message cache and the whole conversation would be billed again as new input. Only if Claude asks for a tool once more does the next call send `tool_choice: { type: "none" }`. An answer written after the stop has status `cut_off`, even when it ends normally.
+   - **Spending stop:** after each model call the loop adds up the run's cost. When Claude asks for tools and the run has already spent its hold (feature 10), none of them runs: each gets an error result saying the spending limit is reached, its step shows the same sentence, and Claude is called again to answer from the results it has. That call keeps `tool_choice` as it was, because changing it empties the message cache and the whole conversation would be billed again as new input. Only if Claude asks for a tool once more does the next call send `tool_choice: { type: "none" }`. An answer written after the stop has status `cut_off`. When it ends normally it also carries `stopped: "spending"`: the page then says that searching stopped at the spending limit, not that the answer broke off, and a last sentence without a full stop is still checked for a citation.
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
@@ -110,7 +110,7 @@ Revised 2026-12-24 with the question hold: features 6 and 10 and Cost per questi
 7. **Visible steps.** The answer route streams newline-delimited JSON events:
    - `step`: `{ round, reason, tool, input, hits: [{ file, locator, score }], fallback? }`. The `reason` is the progress text Claude returned before the tool call, when there is any.
    - `answer`: text deltas.
-   - `citations`: `{ status, segments, results, excerpts }`: the final answer in text segments, each with the citations attached to it (a cited segment that would run into the word or punctuation before it gets the space Sonnet 5.6 sometimes leaves out, in Latin-script text only; after a bare number, a closing bold mark or a closing quote it stays as sent, because `97a` and `1,000` must not be split), the check result of every citation, and the excerpts. The client keeps streamed `answer` text as pending until the first `step` of a round arrives (that text was the step's reason) and replaces it with the segments at `citations`.
+   - `citations`: `{ status, stopped?, segments, results, excerpts }`: the final answer in text segments, each with the citations attached to it (a cited segment that would run into the word or punctuation before it gets the space Sonnet 5.6 sometimes leaves out, in Latin-script text only; after a bare number, a closing bold mark or a closing quote it stays as sent, because `97a` and `1,000` must not be split), the check result of every citation, and the excerpts. The client keeps streamed `answer` text as pending until the first `step` of a round arrives (that text was the step's reason) and replaces it with the segments at `citations`.
    - `done`: `{ model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd, latencyMs }`, with the cost taken from `lib/pricing.ts`.
    - `error`.
    The UI renders them as a live timeline.
