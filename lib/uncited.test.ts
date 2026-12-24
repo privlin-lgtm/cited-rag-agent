@@ -18,6 +18,9 @@ describe('uncitedEnds', () => {
     "The documents don't cover this, but you should use multi-factor authentication.",
     "The documents don't cover this; use multi-factor authentication.",
     'I recommend multi-factor authentication.',
+    'The results were a 40% drop in fraud.',
+    'The provider says the document does not state its fees.',
+    'A search of the account is required before the bank says it found nothing.',
     'No refund is available after 30 minutes.',
     'A provider must refund within three business days, and I found no exception.',
     '| PSD2 | 13 months |',
@@ -87,11 +90,43 @@ describe('uncitedEnds', () => {
     '## How the lookup is done',
     "That topic isn't covered in the documents.",
     'PSD3 is not mentioned in the documents.',
+    'The Mojaloop documents contain no error-resolution deadlines.',
+    "The Mojaloop Settlement Basic Concepts document doesn't say how long a sender has to cancel.",
+    'The only document in the library is PSD2, and it has nothing on Mojaloop.',
+    'The PSD2 passages that came back were about liability, not party lookup.',
+    'The CFPB and Regulation E documents in the library may cover the cancellation period.',
+    'A search for "aggregate" in the rule text, the compliance guide and the examination procedures returned nothing.',
     'I was unable to find this in the documents.',
     "However, the documents don't say who pays.",
     "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
     expect(flagged(text)).toBe(0);
+  });
+
+  it.each([
+    'Two conditions apply.',
+    'There is one extension.',
+    'The rule has exceptions.',
+    'It depends on where your account is.',
+    "The documents cover this under the EU's PSD2 (Directive (EU) 2015/2366).",
+    'The document has a section on Rule 1005.99 (labeled A, B and C).',
+  ])('takes "%s" as a lead-in only when the next sentence is cited', (lead) => {
+    expect(uncited([[`${lead} `], ['The provider refunds the fees.', true]])).toEqual([]);
+    expect(uncited([[`${lead}\n\n- `], ['The provider refunds the fees.', true]])).toEqual([]);
+    expect(uncited([[`${lead} Use a password. `], ['The provider refunds the fees.', true]])[0]).toBe(lead);
+    expect(uncited([[lead]])).toEqual([lead]);
+  });
+
+  it.each([
+    'For general security, use strong, unique passwords with multi-factor authentication and keep your software up to date.',
+    'Use strong passwords.',
+    'Fees are waived.',
+    'The limit is 30 days.',
+    'Two fees apply.',
+    'The rule has a limit of 30 days.',
+    'It depends on where your account is, but most banks refund you.',
+  ])('still marks "%s" before a cited sentence', (text) => {
+    expect(uncited([[`${text} `], ['The provider refunds the fees.', true]])).toEqual([text]);
   });
 
   it('counts a sentence as cited when any part of it is in a cited block', () => {
