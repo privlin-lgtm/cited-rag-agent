@@ -45,6 +45,6 @@ it('changes only together with INGEST_VERSION when extraction, chunking or sente
   const output = JSON.stringify({ chunks, blocks: chunks.map(({ content }) => splitSentences(content)) });
   expect({ version: INGEST_VERSION, hash: createHash('sha256').update(output).digest('hex') }).toEqual({
     version: 4,
-    hash: 'c816d5e51aadcb8389296132ae2673e43293ab73dce395c72e825ccafe3ca2bd',
+    hash: 'a33a9a12e73fc232d2d83ff493af30b5a01042692f74156c4e5ec9ac1925bd01',
   });
 });

@@ -142,6 +142,8 @@ All five off-topic questions pass the not-found rule. Four of the five near miss
 
 The check fails when semantic hit@5 falls below 31 of 33, or the not-found passes below 5 of 10 ([evals/threshold.json](evals/threshold.json), one question under the run above). Before 29 Nov it failed below 12 of 14, one question under the first 14-question run. [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 179,000 Voyage tokens (178,185 to ingest the corpus and 850 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
 
+`npm run eval:answers -- --max-usd 8` scores the answers instead of the search. It asks each question three times through the app's agent loop and three times in one pass (one hybrid search, then one answer call), and reports how many questions pass all three times, with the cost of each mode. It makes paid Anthropic calls, so it runs by hand and not in CI. It has not had its first full run yet.
+
 ## Demo
 
 A five-minute walk-through, with the questions to ask and what to point at: [docs/demo.md](docs/demo.md).

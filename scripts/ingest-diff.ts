@@ -2,21 +2,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { z } from 'zod';
 import { loadManifest, readCorpusFile } from '../lib/corpus';
-import { pgliteDb } from '../lib/db';
+import { pgliteDb, type Db } from '../lib/db';
 import { fakeEmbedder } from '../lib/fake-embedder';
-import { INGEST_VERSION, ingestDocument } from '../lib/ingest';
-import { extract, type Kind } from '../lib/ingest/extract';
+import { INGEST_VERSION, ingestDocument, type IngestInput } from '../lib/ingest';
+import type { Chunk } from '../lib/ingest/chunk';
+import { extract } from '../lib/ingest/extract';
 import { migrate } from './migrate';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 
 export type Pipeline = { version: number; extract: typeof extract; ingestDocument: typeof ingestDocument };
-export type Source = { filename: string; kind: Kind; data: Uint8Array };
-type Passage = { locator: string; content: string };
+export type Source = Pick<IngestInput, 'filename' | 'kind' | 'data'>;
+type Passage = Pick<Chunk, 'locator' | 'content'>;
 export type Lost = { locators: string[]; content: string; count: number };
 export type Stages = { pages: number | null; parts: number; paragraphs: number; chunks: number; tokens: number };
 export type DocumentDiff = {
@@ -86,12 +87,17 @@ export const lostText = (from: Passage[], to: Passage[]): Lost[] => {
   });
 };
 
-export const diffIngest = async (base: Pipeline, head: Pipeline, documents: Source[], onDiff?: (diff: DocumentDiff) => void) => {
+export const scratchDb = async () => {
   const db = await pgliteDb();
   await migrate(db);
+  await db.query('drop index chunks_embedding_idx');
+  return db;
+};
+
+export const diffIngest = async (db: Db, base: Pipeline, head: Pipeline, documents: Source[], onDiff?: (diff: DocumentDiff) => void) => {
   const run = async (side: string, pipeline: Pipeline, { filename, kind, data }: Source) => {
     const { parts } = await pipeline.extract(kind, data);
-    const report = await pipeline.ingestDocument(db, fakeEmbedder, { collection: side, filename, kind, data }, pipeline.version);
+    const report = await pipeline.ingestDocument(db, fakeEmbedder, { collection: side, filename, kind, data });
     if (report.status !== 'ingested') throw new Error(`${filename} was ${report.status} on the ${side} side`);
     const chunks = await db.query<Passage>(
       `select c.locator, c.content from chunks c join documents d on d.id = c.document_id
@@ -114,7 +120,7 @@ export const diffIngest = async (base: Pipeline, head: Pipeline, documents: Sour
       lostInExtraction: lostText(old.paragraphs, now.paragraphs),
       lostInChunking: lostText(now.paragraphs, withoutOverlap(now.chunks)),
       changed: Array.from({ length: Math.max(old.chunks.length, now.chunks.length) }, (_, ord) => ({ ord, base: old.chunks[ord] ?? null, head: now.chunks[ord] ?? null })).filter(
-        (row) => row.base?.locator !== row.head?.locator || row.base?.content !== row.head?.content,
+        (row) => !isDeepStrictEqual(row.base, row.head),
       ),
     };
     diffs.push(diff);
@@ -126,7 +132,7 @@ export const diffIngest = async (base: Pipeline, head: Pipeline, documents: Sour
 export const hasLoss = ({ base, head, lostInExtraction, lostInChunking }: DocumentDiff) =>
   (head.pages ?? 0) < (base.pages ?? 0) || lostInExtraction.length > 0 || lostInChunking.length > 0;
 
-const clip = (text: string) => (flat(text).length > 140 ? `${flat(text).slice(0, 140)}…` : flat(text));
+const clip = (text: string) => flat(text).replace(/^(.{140}).+$/, '$1…');
 
 export const report = ({ filename, base, head, lostInExtraction, lostInChunking, changed }: DocumentDiff, samples: number) => {
   const lost = (label: string, rows: Lost[]) => {
@@ -168,7 +174,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const documents = await Promise.all(
     (await loadManifest()).documents.map(async ({ filename, kind }) => ({ filename, kind, data: new Uint8Array(await readCorpusFile(filename)) })),
   );
-  const diffs = await diffIngest(base, workingTree, documents, (diff) => console.log(`${report(diff, samples)}\n`));
+  const diffs = await diffIngest(await scratchDb(), base, workingTree, documents, (diff) => console.log(`${report(diff, samples)}\n`));
   const changed = diffs.filter(({ changed }) => changed.length);
   const lossy = diffs.filter(hasLoss);
   const unpdf = unpdfVersion(await readFile(join(root, 'package.json'), 'utf8'));

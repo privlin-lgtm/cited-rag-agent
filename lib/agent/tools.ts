@@ -63,7 +63,7 @@ const failed = (input: unknown, message: string): ToolRun => ({ content: [text(m
 
 const titleFor = ({ filename, locator, section }: Passage) => [filename, locator, ...(section && locator !== `§ ${section}` ? [section] : [])].join(' · ');
 
-const asRun = (input: unknown, found: Passage[], extra: Partial<ToolRun> = {}): ToolRun => {
+export const asRun = (input: unknown, found: Passage[], extra: Partial<ToolRun> = {}): ToolRun => {
   const usable = found.map((hit) => ({ hit, blocks: splitSentences(hit.content) })).filter(({ blocks }) => blocks.length);
   return {
     content: usable.length
