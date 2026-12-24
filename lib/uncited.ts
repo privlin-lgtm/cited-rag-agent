@@ -43,7 +43,7 @@ const NOT_A_CLAIM = [
   String.raw`^I can (?:also )?(?:look|search|check|compare)\b`,
   String.raw`^(?:a|my) search(?:es)? for\b(?:.*\b(?:returned|found|turned up) (?:no|nothing)\b|(?!.*\b(?:is|are|must|should|costs?|found (?!no))\b))`,
   String.raw`^(?:found (?:no|nothing)|did(?:n't| not) find)\b`,
-  String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking (?:me )?(?:about|how|what|when|where|which|who|whether|why|if|X$|(?:the same|a|another) (?:\w+ ){0,2}?question)|let me know|tell me (?:which|if|whether))\b`,
+  String.raw`^(?:(?:you (?:could|can|might|may) (?:also |instead |want to )?ask|try asking) (?:me )?(?:next|about|how|what|when|where|which|who|whether|why|if|X$|(?:the same|a|another) (?:\w+ ){0,2}?question)|let me know|tell me (?:which|if|whether))\b`,
 ].map((pattern) => new RegExp(pattern, 'i'));
 const PRONOUN = /^(?:they|it|which) (?:do|does)(?:n't| not) (?:(?:mention|say|address|discuss|include|state|specify|explain)\b|cover (?:this|that|it)$)/i;
 const HEDGED_CLAIM = new RegExp(`\\b(?:only|library (?!has no))\\b.*(?:\\bthat\\b|${AMOUNT})`, 'i');
