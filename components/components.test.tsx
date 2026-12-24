@@ -137,7 +137,7 @@ describe('AnswerPanel citation header and markers', () => {
     expect(html).toContain(STOPPED);
   });
 
-  it("marks the uncited security tip and turns the badge amber (Yuval's test 6)", () => {
+  it("marks the uncited security tip and turns the badge amber (the answer recorded for Yuval's test 6)", () => {
     const html = answer(
       [checked, checked, { ...checked, excerpt: 2 }, checked],
       [
@@ -157,7 +157,7 @@ describe('AnswerPanel citation header and markers', () => {
     expect(count(html, '>no citation<')).toBe(1);
   });
 
-  it("warns in the badge and in a line of its own when the answer was cut off (Yuval's test 9)", () => {
+  it("warns in the badge and in a line of its own when the answer was cut off (the ending recorded for Yuval's test 9)", () => {
     const html = answer(
       Array.from({ length: 34 }, () => checked),
       [

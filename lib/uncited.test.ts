@@ -21,6 +21,27 @@ describe('uncitedEnds', () => {
     'No refund is available after 30 minutes.',
     'A provider must refund within three business days, and I found no exception.',
     '| PSD2 | 13 months |',
+    'You can ask your bank for a full refund up to 13 months after the debit.',
+    'You may ask for a refund within eight weeks.',
+    'Transfers under $15 are not in the scope of Regulation E.',
+    'A disclosure document never includes recipient bank fees.',
+    'The document has no expiry date.',
+    'No document has to include the exchange rate.',
+    'None of the fees in the guide are refundable.',
+    'Nothing in the passages changes the 30-minute limit.',
+    'In the CFPB guide a provider has no duty to disclose taxes.',
+    'As the text makes clear, senders have no right to cancel after 30 minutes.',
+    'I can confirm that a provider must refund within three days.',
+    "The documents don't cover this, use multi-factor authentication.",
+    "The documents don't cover this and you should use multi-factor authentication.",
+    'Because the documents do not cover this, use multi-factor authentication.',
+    "The documents don't cover this — generally the fine is EUR 20 million.",
+    "The documents don't specify a fine (it is usually up to $5,000 per day).",
+    "I can't find the fine, and it is usually $5,000 per day.",
+    'I searched the library and the deadline is 30 minutes.',
+    'The library covers PSD2, which requires two factors for every payment.',
+    '**Use strong unique passwords everywhere**',
+    '## Refunds must be paid in three days',
   ])('marks %s', (text) => {
     expect(uncited([[text]])).toEqual([text]);
   });
@@ -44,6 +65,15 @@ describe('uncitedEnds', () => {
     'The library covers cross-border payments, not geography.',
     'The passages I found don\'t give the timeout values, but I can look them up.',
     '| Rule | Limit |\n|---|---|',
+    "| PSD2 | The documents don't cover this |",
+    "The library doesn't appear to cover this.",
+    "The search results don't mention this.",
+    'Neither document addresses this.',
+    'This question is outside the scope of the documents.',
+    "I'm not able to answer that from the documents.",
+    'My searches for "PSD3" and "instant payments" found nothing relevant.',
+    "**Short answer:** The documents don't say.",
+    '## How the lookup is done',
   ])('does not mark %s', (text) => {
     expect(flagged(text)).toBe(0);
   });
