@@ -405,6 +405,7 @@ describe('POST /api/upload', () => {
     ['not a PDF inside', new TextEncoder().encode('Just text.'), 'damaged'],
     ['missing a page', edited('6 0 R', '99 0 R'), 'damaged'],
     ['password-protected', edited('/Root 1 0 R', `/Root 1 0 R /ID [<00> <00>] /Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 /P -44 /O <${'ab'.repeat(32)}> /U <${'cd'.repeat(32)}> >>`), 'protected by a password'],
+    ['encrypted with an odd key length', edited('/Root 1 0 R', '/Root 1 0 R /ID [<00> <00>] /Encrypt << /Filter /Standard /V 2 /R 3 /Length 13 >>'), 'encryption'],
     ['encrypted in a way pdf.js does not know', edited('/Root 1 0 R', '/Root 1 0 R /Encrypt << /Filter /Foo /V 2 /R 3 >>'), 'encryption'],
   ])('answers a PDF that is %s with a 422 that says why, embeds nothing and keeps the earlier upload of that name', async (_name, data, reason) => {
     const earlier = await ingestUpload(fixture.db, fakeEmbedder, 'sess1', 'terms.pdf', makePdf([['Refunds arrive within 30 days.']]));

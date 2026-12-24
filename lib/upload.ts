@@ -20,7 +20,7 @@ export class UploadError extends Error {
 const unreadablePdf = (error: unknown) => {
   if (!(error instanceof Error) || !['InvalidPDFException', 'PasswordException', 'UnknownErrorException'].includes(error.name)) return error;
   if (error.name === 'UnknownErrorException') console.error(JSON.stringify({ event: 'pdf_unreadable', message: error.message }));
-  return error.name === 'PasswordException' || /encrypt/i.test(error.message)
+  return error.name === 'PasswordException' || /crypt|key length/i.test(error.message)
     ? new UploadError('The PDF is protected by a password or encryption. Upload an unprotected copy.', 422)
     : new UploadError('The PDF could not be read. It may be damaged or incomplete; try saving or downloading it again.', 422);
 };
