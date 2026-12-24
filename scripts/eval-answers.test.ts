@@ -20,8 +20,8 @@ const cancel: Question = { id: 'cancel', question: 'cancel a remittance transfer
 const weather: Question = { id: 'weather', question: 'Will it rain?', notCovered: 'out-of-corpus', expected: [] };
 const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: null, cache_read_input_tokens: null };
 const message = (content: unknown[], stop_reason: string) => ({ role: 'assistant', content, stop_reason, usage }) as unknown as Message;
-const answer = (text: string, index?: number, stop = 'end_turn') =>
-  message([{ type: 'text', text, citations: index === undefined ? null : [{ type: 'search_result_location', search_result_index: index, start_block_index: 0, end_block_index: 1, cited_text: '', source: '', title: null }] }], stop);
+const cited = (text: string, index: number) => ({ type: 'text', text, citations: [{ type: 'search_result_location', search_result_index: index, start_block_index: 0, end_block_index: 1, cited_text: '', source: '', title: null }] });
+const answer = (text: string, index?: number, stop = 'end_turn') => message([index === undefined ? { type: 'text', text, citations: null } : cited(text, index)], stop);
 const search = message([{ type: 'tool_use', id: 't1', name: 'search_documents', input: { query: 'cancel a remittance transfer', k: 1 } }], 'tool_use');
 const onePass = (params: ModelParams) => !params.tools;
 const sourceIndex = ({ messages }: ModelParams, title: string) => (messages[0].content as { type: string; title?: string }[]).findIndex((block) => block.title === title);
@@ -34,19 +34,19 @@ const good: ModelCall = async (params) => {
 
 const run = async (model: ModelCall, questions: Question[] = [cancel, weather], maxUsd = 10) => {
   const seen: number[] = [];
-  const result = await evalAnswers({ db: fixture.db, embed: fakeEmbedder, model }, { questions, documents, modelId: 'claude-sonnet-5-6', maxUsd, onRow: (rows) => seen.push(rows.length) });
-  return { ...result, seen };
+  const rows = await evalAnswers({ db: fixture.db, embed: fakeEmbedder, model }, { questions, documents, modelId: 'claude-sonnet-5-6', maxUsd, onRow: (soFar) => seen.push(soFar.length) });
+  return { rows, seen };
 };
 const stats = (rows: AnswerRow[], mode: EvalMode) => Object.fromEntries(summary(rows, mode));
 
 it('asks each question three times in both modes, swaps who goes first, and passes right answers', async () => {
-  const { rows, capped, seen } = await run(good);
+  const { rows, seen } = await run(good);
   expect(rows.map(({ id, run: n, mode }) => `${id} ${n} ${mode}`)).toEqual([
     'cancel 1 agent', 'cancel 1 one-pass', 'cancel 2 one-pass', 'cancel 2 agent', 'cancel 3 agent', 'cancel 3 one-pass',
     'weather 1 one-pass', 'weather 1 agent', 'weather 2 agent', 'weather 2 one-pass', 'weather 3 one-pass', 'weather 3 agent',
   ]);
   expect(seen).toHaveLength(12);
-  expect(capped).toBe(false);
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', asked: 2 })).not.toContain('Stopped at the spend cap');
   expect(rows.every(({ pass }) => pass)).toBe(true);
   expect(stats(rows, 'agent')).toMatchObject({ 'pass^3, all questions': '2/2', 'pass^3, answerable': '1/1', 'pass^3, not covered': '1/1', 'Answerable, no search run': '0/3', 'Total cost': '$0.0270', 'Cost per answer that passed': '$0.0045' });
   expect(stats(rows, 'one-pass')).toMatchObject({ 'pass^3, all questions': '2/2', 'Citations passed': '3/3', 'Total cost': '$0.0180', 'Cost per answer that passed': '$0.0030' });
@@ -76,7 +76,7 @@ it('counts a question as passed only when all three answers pass', async () => {
   const { rows } = await run((params, onText) => (!onePass(params) && params.messages.length > 1 && ++agentAnswers === 2 ? Promise.resolve(answer('30 minutes.')) : good(params, onText)), [cancel]);
   expect(byQuestion(rows, 'agent')).toMatchObject([{ id: 'cancel', passed: 2, runs: 3 }]);
   expect(stats(rows, 'agent')).toMatchObject({ 'pass^3, all questions': '0/1', 'Answers that passed': '2/3' });
-  const text = report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 1 });
+  const text = report(rows, { modelId: 'claude-sonnet-5-6', asked: 1 });
   expect(text).toContain('| cancel | 2/3, $0.0060 | 3/3, $0.0030 |');
   expect(text).toContain('Failed: no expected page cited');
 });
@@ -85,7 +85,7 @@ it('fails an answerable question answered without a search', async () => {
   const { rows } = await run((params, onText) => (onePass(params) ? good(params, onText) : Promise.resolve(answer('30 minutes.'))), [cancel]);
   expect(rows.filter(({ mode }) => mode === 'agent').map(({ pass, searched }) => [pass, searched])).toEqual([[false, false], [false, false], [false, false]]);
   expect(stats(rows, 'agent')).toMatchObject({ 'Answerable, no search run': '3/3' });
-  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 1 })).toContain('Failed: no search run; no expected page cited');
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', asked: 1 })).toContain('Failed: no search run; no expected page cited');
 });
 
 it('fails a wrong page, a citation outside the results, a cut-off answer and an invented answer', async () => {
@@ -99,13 +99,12 @@ it('fails a wrong page, a citation outside the results, a cut-off answer and an 
   for (const [question, reply, reason] of outcomes) {
     const { rows } = await run((params, onText) => (onePass(params) ? Promise.resolve(reply(params)) : good(params, onText)), [question]);
     expect(rows.filter(({ mode, pass }) => mode === 'one-pass' && pass), reason).toEqual([]);
-    expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 1 })).toContain(`Failed: ${reason}\n`);
+    expect(report(rows, { modelId: 'claude-sonnet-5-6', asked: 1 })).toContain(`Failed: ${reason}\n`);
   }
 });
 
 it('joins one-pass text as the app does and calls an empty answer an error', async () => {
-  const cited = (text: string) => ({ type: 'text', text, citations: [{ type: 'search_result_location', search_result_index: 0, start_block_index: 0, end_block_index: 1, cited_text: '', source: '', title: null }] });
-  const joined = await run((params, onText) => (onePass(params) ? Promise.resolve(message([{ type: 'text', text: 'Yes, all day.', citations: null }, cited('The documents do not say more.')], 'end_turn')) : good(params, onText)), [weather]);
+  const joined = await run((params, onText) => (onePass(params) ? Promise.resolve(message([{ type: 'text', text: 'Yes, all day.', citations: null }, cited('The documents do not say more.', 0)], 'end_turn')) : good(params, onText)), [weather]);
   expect(joined.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ answer: 'Yes, all day. The documents do not say more.', pass: false });
   const empty = await run((params, onText) => (onePass(params) ? Promise.resolve(message([], 'max_tokens')) : good(params, onText)), [cancel]);
   expect(empty.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ status: 'error', error: 'the model wrote no answer', pass: false });
@@ -114,15 +113,14 @@ it('joins one-pass text as the app does and calls an empty answer an error', asy
 it('lists not-covered answers that passed, and leaves failed calls out of the no-search count', async () => {
   const { rows } = await run((params, onText) => (JSON.stringify(params.messages).includes('rain') ? good(params, onText) : Promise.reject(new Error('Overloaded'))));
   expect(stats(rows, 'agent')).toMatchObject({ Errors: '3', 'Answerable, no search run': '0/3' });
-  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 2 })).toContain('- weather (agent, run 1, 0 citations): The documents do not cover the weather.');
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', asked: 2 })).toContain('- weather (agent, run 1, 0 citations): The documents do not cover the weather.');
 });
 
 it('starts no further answer once the spend reaches the cap, and leaves unfinished questions out of pass^3', async () => {
-  const { rows, capped } = await run(good, [cancel, weather], 0.01);
+  const { rows } = await run(good, [cancel, weather], 0.01);
   expect(rows).toHaveLength(3);
-  expect(capped).toBe(true);
   expect(stats(rows, 'agent')).toMatchObject({ 'pass^3, all questions': '0/0' });
-  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped, asked: 2 })).toContain('Stopped at the spend cap after 3 of 12 answers.');
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', asked: 2 })).toContain('Stopped at the spend cap after 3 of 12 answers.');
 });
 
 it('survives one question that always fails and stops when a mode keeps failing', async () => {
