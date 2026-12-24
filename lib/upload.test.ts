@@ -1,10 +1,16 @@
 import { readFile } from 'node:fs/promises';
+import { extractText } from 'unpdf';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrate } from '../scripts/migrate';
 import { pgliteDb, type Db } from './db';
 import { fakeEmbedder } from './fake-embedder';
 import { makePdf } from './test-pdf';
 import { ingestUpload, MAX_UPLOAD_BYTES, MAX_UPLOAD_TOKENS, prepareUpload, UploadError, uploadFilename } from './upload';
+
+vi.mock('unpdf', async (original) => {
+  const unpdf = await original<typeof import('unpdf')>();
+  return { ...unpdf, extractText: vi.fn(unpdf.extractText) };
+});
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 let db: Db;
@@ -53,6 +59,18 @@ describe('prepareUpload', () => {
     const error = await rejection(() => prepareUpload('scan.pdf', makePdf([[], []])));
     expect(error.status).toBe(422);
     expect(error.message).toContain('OCR is out of scope');
+  });
+
+  it('logs a PDF.js error it cannot name while refusing the file, and lets a fault that is not about the file through', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(extractText).mockRejectedValueOnce(Object.assign(new Error('x is not a function'), { name: 'UnknownErrorException' }));
+    expect((await rejection(() => prepareUpload('a.pdf', makePdf([['Text.']])))).status).toBe(422);
+    expect(log).toHaveBeenCalledExactlyOnceWith('{"event":"pdf_unreadable","message":"x is not a function"}');
+    log.mockRestore();
+
+    const fault = new Error('PDF.js could not be resolved');
+    vi.mocked(extractText).mockRejectedValueOnce(fault);
+    await expect(prepareUpload('a.pdf', makePdf([['Text.']]))).rejects.toBe(fault);
   });
 });
 
