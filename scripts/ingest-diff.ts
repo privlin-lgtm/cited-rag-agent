@@ -12,12 +12,12 @@ import { extract, type Kind } from '../lib/ingest/extract';
 import { migrate } from './migrate';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 
 export type Pipeline = { version: number; extract: typeof extract; ingestDocument: typeof ingestDocument };
 export type Source = { filename: string; kind: Kind; data: Uint8Array };
 type Passage = { locator: string; content: string };
-export type Lost = Passage & { count: number };
+export type Lost = { locators: string[]; content: string; count: number };
 export type Stages = { pages: number | null; parts: number; paragraphs: number; chunks: number; tokens: number };
 export type DocumentDiff = {
   filename: string;
@@ -55,24 +55,34 @@ const joined = (passages: Passage[]) => flat(passages.map(({ content }) => conte
 const occurrences = (text: string, part: string) => text.split(part).length - 1;
 
 const tally = (passages: Passage[]) => {
-  const found = new Map<string, Lost>();
-  for (const { locator, content } of passages)
-    for (const sentence of sentences(content)) {
-      const seen = found.get(sentence);
-      if (seen) seen.count += 1;
-      else found.set(sentence, { locator, content: sentence, count: 1 });
-    }
+  const found = new Map<string, string[]>();
+  for (const { locator, content } of passages) for (const sentence of sentences(content)) found.set(sentence, [...(found.get(sentence) ?? []), locator]);
   return found;
+};
+
+export const withoutOverlap = (chunks: Passage[]): Passage[] => {
+  const split = chunks.map(({ content }) => sentences(content));
+  return chunks.map(({ locator }, i) => {
+    const samePart = i > 0 && (locator === chunks[i - 1].locator || locator.startsWith('lines '));
+    const previous = samePart ? split[i - 1] : [];
+    let repeated = Math.min(previous.length, split[i].length);
+    while (repeated && !previous.slice(-repeated).every((sentence, k) => sentence === split[i][k])) repeated -= 1;
+    return { locator, content: split[i].slice(repeated).join('\n') };
+  });
 };
 
 export const lostText = (from: Passage[], to: Passage[]): Lost[] => {
   const kept = tally(to);
   const fromText = joined(from);
   const toText = joined(to);
-  return [...tally(from).values()].flatMap((entry) => {
-    if ((kept.get(entry.content)?.count ?? 0) >= entry.count) return [];
-    const count = Math.min(entry.count, occurrences(fromText, entry.content) - occurrences(toText, entry.content));
-    return count > 0 ? [{ ...entry, count }] : [];
+  return [...tally(from)].flatMap(([content, at]) => {
+    const still = kept.get(content) ?? [];
+    if (still.length >= at.length) return [];
+    const count = Math.min(at.length, occurrences(fromText, content) - occurrences(toText, content));
+    if (count <= 0) return [];
+    const places = [...new Set(at)];
+    const times = (list: string[], place: string) => list.filter((locator) => locator === place).length;
+    return [{ locators: places.filter((place) => times(still, place) < times(at, place)), content, count }];
   });
 };
 
@@ -102,7 +112,7 @@ export const diffIngest = async (base: Pipeline, head: Pipeline, documents: Sour
       base: old.stages,
       head: now.stages,
       lostInExtraction: lostText(old.paragraphs, now.paragraphs),
-      lostInChunking: lostText(now.paragraphs, now.chunks),
+      lostInChunking: lostText(now.paragraphs, withoutOverlap(now.chunks)),
       changed: Array.from({ length: Math.max(old.chunks.length, now.chunks.length) }, (_, ord) => ({ ord, base: old.chunks[ord] ?? null, head: now.chunks[ord] ?? null })).filter(
         (row) => row.base?.locator !== row.head?.locator || row.base?.content !== row.head?.content,
       ),
@@ -126,8 +136,10 @@ export const report = ({ filename, base, head, lostInExtraction, lostInChunking,
       `  ${label}: ${rows.length}${groups.size < rows.length ? ` (${groups.size} apart from their numbers)` : ''}`,
       ...[...groups.values()].slice(0, samples).map((group) => {
         const total = group.reduce((sum, { count }) => sum + count, 0);
-        return `    ${group[0].locator}  ${total > 1 ? `(${total}×) ` : ''}${clip(group[0].content)}`;
+        const { locators } = group[0];
+        return `    ${locators.slice(0, 3).join(' or ')}${locators.length > 3 ? ` or ${locators.length - 3} more` : ''}  ${total > 1 ? `(${total}×) ` : ''}${clip(group[0].content)}`;
       }),
+      ...(groups.size > samples ? [`    … ${groups.size - samples} more, shown with a higher --samples`] : []),
     ];
   };
   const row = (sign: string, passage: Passage | null) => `      ${sign} ${passage ? `${passage.locator}  ${clip(passage.content)}` : '(none)'}`;

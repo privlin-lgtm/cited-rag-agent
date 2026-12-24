@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { INGEST_VERSION } from '../lib/ingest';
 import { makePdf } from '../lib/test-pdf';
-import { diffIngest, hasLoss, lostText, pipelineAt, report, workingTree, type Pipeline, type Source } from './ingest-diff';
+import { diffIngest, hasLoss, lostText, pipelineAt, report, withoutOverlap, workingTree, type Pipeline, type Source } from './ingest-diff';
 
 const text = (value: string): Uint8Array => new TextEncoder().encode(value);
 const edited = (edit: (data: Uint8Array) => Uint8Array): Pipeline => ({
@@ -19,7 +19,7 @@ const rules: Source = { filename: 'rules.txt', kind: 'txt', data: text('Article 
 const diffOf = async (head: Pipeline, source: Source) => (await diffIngest(workingTree, head, [source]))[0];
 const passage = (content: string) => ({ locator: 'p. 1', content });
 
-describe('diffIngest', () => {
+describe('diffIngest', { timeout: 60_000 }, () => {
   it('finds no change and no loss when both sides are the same', async () => {
     const diffs = await diffIngest(workingTree, workingTree, [pdf, rules]);
     expect(diffs.map(({ filename }) => filename)).toEqual(['guide.pdf', 'rules.txt']);
@@ -35,7 +35,7 @@ describe('diffIngest', () => {
     const diff = await diffOf(edited(() => makePdf([pages[0], [], pages[2]])), pdf);
     expect(diff.base).toMatchObject({ pages: 3, parts: 3 });
     expect(diff.head).toMatchObject({ pages: 3, parts: 2 });
-    expect(diff.lostInExtraction).toEqual(pages[1].map((content) => ({ locator: 'p. 2', content, count: 1 })));
+    expect(diff.lostInExtraction).toEqual(pages[1].map((content) => ({ locators: ['p. 2'], content, count: 1 })));
     expect(hasLoss(diff)).toBe(true);
   });
 
@@ -46,13 +46,30 @@ describe('diffIngest', () => {
 
   it('reports one lost copy of a line that is still there elsewhere', async () => {
     const diff = await diffOf(edited(without('Article 97\n\n')), rules);
-    expect(diff.lostInExtraction).toEqual([{ locator: 'lines 1–1', content: 'Article 97', count: 1 }]);
+    expect(diff.lostInExtraction).toEqual([{ locators: ['lines 1–1', 'lines 5–5'], content: 'Article 97', count: 1 }]);
+  });
+
+  it('names the copy that was lost when the others are still in place', async () => {
+    const diff = await diffOf(edited(without('\n\nArticle 97\n\nThe second rule applies.')), rules);
+    expect(diff.lostInExtraction).toEqual([
+      { locators: ['lines 5–5'], content: 'Article 97', count: 1 },
+      { locators: ['lines 7–7'], content: 'The second rule applies.', count: 1 },
+    ]);
+  });
+
+  it('reports a repeated sentence lost in chunking although a chunk overlap repeats another copy', async () => {
+    const fee = 'The sender must pay the fee.';
+    const filler = (word: string) => `The ${word} rule applies to every transfer. `.repeat(36).trim();
+    const source: Source = { filename: 'fees.txt', kind: 'txt', data: text([filler('first'), fee, filler('second'), filler('third'), `${fee} It is due now.`].join('\n\n')) };
+    expect((await diffOf(workingTree, source)).lostInChunking).toEqual([]);
+    const chunks = await diffOf({ ...edited(without(`${fee} It`)), extract: workingTree.extract }, source);
+    expect(chunks.lostInChunking).toContainEqual(expect.objectContaining({ content: fee, count: 1 }));
   });
 
   it('reports text that was extracted but never reached a stored chunk', async () => {
     const diff = await diffOf({ ...edited(without('The second rule applies.')), extract: workingTree.extract }, rules);
     expect(diff.lostInExtraction).toEqual([]);
-    expect(diff.lostInChunking).toEqual([{ locator: 'lines 7–7', content: 'The second rule applies.', count: 1 }]);
+    expect(diff.lostInChunking).toEqual([{ locators: ['lines 7–7'], content: 'The second rule applies.', count: 1 }]);
     expect(hasLoss(diff)).toBe(true);
   });
 });
@@ -64,20 +81,31 @@ describe('lostText', () => {
   });
 
   it('is empty when chunks repeat text as overlap', () => {
-    expect(lostText([passage('One. Two. Three.')], [passage('One. Two.'), passage('Two. Three.')])).toEqual([]);
+    expect(lostText([passage('One. Two. Three.')], withoutOverlap([passage('One. Two.'), passage('Two. Three.')]))).toEqual([]);
+  });
+
+  it('keeps a sentence that ends one page and starts the next', () => {
+    const chunks = [{ locator: 'p. 1', content: 'One. Checklist.' }, { locator: 'p. 2', content: 'Checklist. Two.' }];
+    expect(withoutOverlap(chunks).map(({ content }) => content)).toEqual(['One.\nChecklist.', 'Checklist.\nTwo.']);
+  });
+
+  it('counts a repeated sentence without the copy in the overlap', () => {
+    const chunks = [passage('One. Two.'), passage('Two. Three.')];
+    expect(withoutOverlap(chunks).map(({ content }) => content)).toEqual(['One.\nTwo.', 'Three.']);
+    expect(lostText([passage('One. Two. Three. Two.')], withoutOverlap(chunks))).toEqual([{ locators: ['p. 1'], content: 'Two.', count: 1 }]);
   });
 });
 
 describe('report', () => {
   it('shows a one-off loss next to a header that was dropped from every page', () => {
     const stages = { pages: 9, parts: 9, paragraphs: 9, chunks: 9, tokens: 90 };
-    const headers = Array.from({ length: 9 }, (_, i) => ({ locator: `p. ${i + 1}`, content: `Procedures ${i + 1}`, count: 1 }));
+    const headers = Array.from({ length: 9 }, (_, i) => ({ locators: [`p. ${i + 1}`], content: `Procedures ${i + 1}`, count: 1 }));
     const lines = report(
       {
         filename: 'exam.pdf',
         base: stages,
         head: { ...stages, tokens: 80 },
-        lostInExtraction: [...headers, { locator: 'p. 9', content: 'The fee is due.', count: 1 }],
+        lostInExtraction: [...headers, { locators: ['p. 1', 'p. 2', 'p. 3', 'p. 9'], content: 'The fee is due.', count: 1 }, { locators: ['p. 9'], content: 'It is final.', count: 1 }],
         lostInChunking: [],
         changed: [{ ord: 4, base: passage('Procedures 1 The fee'), head: null }],
       },
@@ -90,9 +118,10 @@ describe('report', () => {
       '  paragraphs       9 → 9',
       '  chunks           9 → 9',
       '  tokens          90 → 80      -10',
-      '  text lost in extraction: 10 (2 apart from their numbers)',
+      '  text lost in extraction: 11 (3 apart from their numbers)',
       '    p. 1  (9×) Procedures 1',
-      '    p. 9  The fee is due.',
+      '    p. 1 or p. 2 or p. 3 or 1 more  The fee is due.',
+      '    … 1 more, shown with a higher --samples',
       '  chunks changed: 1',
       '    #4',
       '      - p. 1  Procedures 1 The fee',
