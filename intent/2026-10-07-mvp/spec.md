@@ -62,7 +62,7 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
      - A document with no heading the patterns know has chunks with no section label.
    - **Chunking:** small chunks are searched, whole sections are read. Paragraphs are packed into chunks of about 200 estimated tokens, with a ceiling of 300 and no overlap. A chunk never crosses a PDF page or a section boundary.
      - **Parent:** consecutive chunks of one section share a `parent` number, up to 800 estimated tokens; a longer section gets several parents. The parent is a group, not a second copy of the text, so every chunk keeps its own locator and the citation check is unchanged.
-     - **Label:** the section heading is stored beside the chunk and put in front of the text that is embedded and keyword-indexed. The stored `content` stays the document's own text.
+     - **Label:** the section heading (each Markdown heading cut at 120 characters) is stored beside the chunk and put in front of the text that is embedded and keyword-indexed. The stored `content` stays the document's own text.
      - **Tables:** a table is split between rows. Each later piece of a Markdown table repeats the header rows. A piece of a PDF table repeats the header line only on a page that prints it, so a passage never shows a line its page doesn't have, and a piece of a plain-text table never repeats it.
      - **Token estimate:** `Math.ceil(chars / 4)`. The ceiling sets retrieval granularity, not the embedder's limit (b.7).
      - **Locator:** every chunk has exactly one: `p. N` for PDF, the heading path for Markdown, `lines A–B` for text.
