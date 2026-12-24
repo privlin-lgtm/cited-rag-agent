@@ -121,6 +121,10 @@ describe('uncitedEnds', () => {
     "I can't confirm this as refunds take ten days.",
     "The documents don't cover this, and refunds usually arrive the same day.",
     "The documents don't cover this, and Zelle payments settle in minutes.",
+    "The documents don't cover other routes such as a chargeback that you must file within 120 days.",
+    "The documents don't cover other protections such as your right to a refund within 60 days.",
+    "The documents don't cover this, and refunds arrive within minutes.",
+    "I searched for Zelle's scam policy, but it doesn't cover this.",
     'The results were a 40% drop in fraud.',
     'The provider says the document does not state its fees.',
     'A search of the account is required before the bank says it found nothing.',
@@ -248,6 +252,11 @@ describe('uncitedEnds', () => {
     "Zelle isn't mentioned in the documents available to me.",
     "Zelle is not mentioned in the documents that I searched.",
     "Zelle isn't mentioned in the documents in this library.",
+    "## Same day ACH",
+    "## Overnight transfers",
+    "I searched for wire transfers, overnight payments and refunds.",
+    "Payment blocks and holds: the documents don't cover them.",
+    "Fees for stop payments: the documents don't list any.",
     'The library has the CFPB guide, the Regulation E text and PSD2.',
     "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
@@ -284,6 +293,14 @@ describe('uncitedEnds', () => {
     'The answer comes from Regulation E and applies to every bank.',
   ])('still marks "%s" before a cited sentence', (text) => {
     expect(uncited([[`${text} `], ['The provider refunds the fees.', true]])).toEqual([text]);
+  });
+
+  it.each([
+    "The documents don't cover the UCC. It doesn't address consumer transfers.",
+    "I checked whether your bank is liable. It doesn't cover this.",
+    "I searched the library for your bank's policy. It doesn't mention scams.",
+  ])('takes "it" as a document only after a search of a named one: %s', (text) => {
+    expect(uncited([[text]])).toEqual([text]);
   });
 
   it('counts a sentence as cited when any part of it is in a cited block', () => {
