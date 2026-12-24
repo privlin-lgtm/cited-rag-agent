@@ -398,6 +398,25 @@ describe('POST /api/upload', () => {
     expect((await response.json()).error).toContain('budget for reading uploads is used up');
   });
 
+  const edited = (from: string, to: string) => new TextEncoder().encode(new TextDecoder().decode(makePdf([['Refunds arrive within 12 days.'], ['Fees are on page two.']])).replace(from, to));
+
+  it.each([
+    ['cut off halfway', makePdf([['Refunds arrive within 12 days.']]).slice(0, 300), 'damaged'],
+    ['not a PDF inside', new TextEncoder().encode('Just text.'), 'damaged'],
+    ['missing a page', edited('6 0 R', '99 0 R'), 'damaged'],
+    ['password-protected', edited('/Root 1 0 R', `/Root 1 0 R /ID [<00> <00>] /Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 /P -44 /O <${'ab'.repeat(32)}> /U <${'cd'.repeat(32)}> >>`), 'password'],
+  ])('answers a PDF that is %s with a 422 that says why, embeds nothing and keeps the earlier upload of that name', async (_name, data, reason) => {
+    const earlier = await ingestUpload(fixture.db, fakeEmbedder, 'sess1', 'terms.pdf', makePdf([['Refunds arrive within 30 days.']]));
+    const embedder = vi.fn(fakeEmbedder);
+    const response = await handleUpload(uploadRequest('terms.pdf', data), deps({ documentEmbedder: embedder }));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain(reason);
+    expect(embedder).not.toHaveBeenCalled();
+    expect(await fixture.db.query("select d.id::text as id, c.content from documents d join chunks c on c.document_id = d.id where d.collection like 'upload:%'")).toEqual([
+      { id: earlier.id, content: 'Refunds arrive within 30 days.' },
+    ]);
+  });
+
   it('rejects a missing file, a wrong type, an empty file, a file over 4 MB, a scanned PDF and a PDF over 40 pages', async () => {
     expect((await handleUpload(uploadRequest('notes.md', 'x', 'other'), deps())).status).toBe(400);
     expect((await handleUpload(uploadRequest('malware.exe', 'x'), deps())).status).toBe(400);

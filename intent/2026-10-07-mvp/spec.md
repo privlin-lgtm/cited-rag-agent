@@ -47,6 +47,7 @@ Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open so
    - **Token cap:** a file of any kind whose estimated tokens exceed 100,000 is refused with a 413 that names the estimate and the cap. The estimate is the sum of `Math.ceil(chars / 4)` over the chunks, taken after extraction and chunking and before any embedding call. An upload whose estimate would take today's `embed:tokens` past 2M is refused with the reset time (feature 10).
    - **Scope:** the visitor's anonymous session (an httpOnly cookie). Uploads are deleted after 24 hours, and a second upload with the same filename in the same session replaces the first.
    - **Scanned PDFs:** a PDF that yields no text is rejected with a message saying OCR is out of scope.
+   - **Unreadable PDFs:** a PDF that `unpdf` cannot open, because it is damaged, incomplete or password-protected, is refused with a 422 that says which. Nothing is stored, and an earlier upload of the same filename stays.
 3. **Ingest.**
    - **Extraction:** PDFs through `unpdf` `extractText(data, { mergePages: false })`, which returns per-page text and `totalPages`; add `serverExternalPackages: ['unpdf']` only if the bundler needs it. Markdown is split by headings, plain text by paragraphs.
    - **Cleanup (ingest version 3):**
