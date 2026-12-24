@@ -10,22 +10,22 @@ const LABEL_WORDS = 6;
 const BARE_REPLY = /^\W*(?:yes|no|not exactly|in short|short answer)\W*$/i;
 
 const FINITE =
-  /\b(?:is|are|was|were|has|have|must|should|shall|can|could|may|might|will|would|does|do|needs?|requires?|appl(?:y|ies)|means?|allows?|costs?|pays?|gets?|use|keep|enable|avoid|always|never)\b/i;
+  /\b(?:is|are|was|were|has|have|must|should|shall|can|could|may|might|will|would|does|do|needs?|requires?|appl(?:y|ies)|means?|allows?|costs?|pays?|gets?|use|keep|enable|avoid|stops?|blocks?|reduces?|prevents?|protects?|helps?|always|never)\b/i;
 const ASIDE = /^(?:(?:and|or)\s+)?(?:or|what|whether|how|when|why|who)\b/i;
 const QUANTITY = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundred)(?: \w+)? (?:minutes?|hours?|days?|weeks?|months?|years?|dollars?|euros?|percent)\b|[$€£%]\s?\d|\d\s?%|\b\d+(?:[ -]\w+)?[ -](?:minutes?|hours?|days?|weeks?|months?|years?)\b/i;
 const COMMAND = /^(?!(?:checked|searched|plus|including|under|in|for|on|if|with|about|to|by|from|at|after|before|during|of|across|between|within)\b)[a-z]+ (?:the|your|a|an|all|any)\b/i;
 const ONLY = /\bonly\b/i;
-const CLAUSE = /[,;]?\s+(?:but|yet|though|although|however|while|so|because)\s+|\s*;\s*/i;
+const CLAUSE = /[,;]?\s+(?:but|yet|though|although|however|while|so|because|since(?!\s+this answer comes from\b)|as(?=\s+(?:they|it|he|she|we|each|every|all|most|many|some|the|a|an|these|those|this|that|such|banks|providers)\b.*\b(?:is|are|was|were|has|have|must|should|can|may|will|do|does|don't|doesn't|isn't|aren't)\b))\s+|\s*;\s*/i;
 const SUBORDINATE = /^(?:although|though|while|because|since|as)\s+(?!you\b|it\b)/i;
-const PHRASE = /\s*[,(—–]\s*|:\s+|\s+-\s+|\s+and\s+(?!regulation\s+\S+\s+documents?\b)/i;
+const PHRASE = /\s*[,(—–]\s*|:\s+|\s+-\s+|\s+and\s+(?!(?:regulation\s+\S+|read\s+the(?:\s+\w+)?)\s+documents?\b)/i;
 const CONJUNCTION = /^(?:(?:and|so|but|yet|though|although|however|while)\b,?\s+|(?:because|since|as)\s+(?!you\b|it\b))+/i;
 
 const SOURCE = String.raw`(?:documents?|library|passages?|sources?|texts?|guides?|corpus|(?:search )?results)(?!'s)`;
-const SUBJECT = String.raw`^(?:(?:the|these|those|this|neither)\s+(?:(?!(?:your|\w+ing|that|which|who|says?|states?|is|are|has|have|must|can|may|means?)\b)\S+\s+){0,6}?${SOURCE})(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
+const SUBJECT = String.raw`^(?:(?:the|these|those|this|neither)\s+(?:\w+ing\s+)?(?:(?!(?:your|\w+ing|that|which|who|says?|states?|is|are|has|have|must|can|may|means?)\b)\S+\s+){0,6}?${SOURCE})(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
 const TELL = String.raw`(?:say|state|cover|mention|contain|include|address|answer|give|specify|set|define|formally define|list|name|explain|settle|describe|provide|tell|discuss|show|spell|establish|indicate|compare)(?:e?s)?\b`;
 const LEAD = String.raw`^(?:(?:if|since|because)\s+(?:you|it)\b.*?\s)?`;
 const REPORT = String.raw`(?:answer|say|tell|confirm|find|found|see|compare|guess|estimate|fill|give|provide|describe|use|include|add|cite|draw|drawn|look|search|check|retrieve|retrieved|cover|speculate|help|supply|run|searched|looked|checked)\b`;
-const TOPIC = String.raw`(?:mention|information|reference|matches|section|passage|answer|figure|text)`;
+const TOPIC = String.raw`(?:mention|information|reference|matches|section|passage|answer|figure|text|documents?)`;
 
 const EMPTY_SEARCH = /^(?:a|my|the) search(?:es)?\b(?!.*\b(?:is|are|must|should|use)\b).*\b(?:returned|found) (?:nothing|no \w+)$/i;
 
@@ -33,14 +33,14 @@ const NOT_A_CLAIM = [
   `${SUBJECT}(?:(?:do|does|did)(?:n't| not)|never)\\s+(?:appear to\\s+|seem to\\s+|\\w+ly\\s+)?${TELL}`,
   `${SUBJECT}only ${TELL}`,
   `${SUBJECT}may (?:also )?${TELL}`,
-  `${SUBJECT}(?:contains?|lists?|mentions?|includes?|gives?) no\\b`,
+  `${SUBJECT}(?:contains?|lists?|mentions?|includes?|gives?) no\\b(?! (?:\\w+ )?(?:rights?|obligations?|dut(?:y|ies)|liability|refunds?)\\b)`,
   String.raw`^nothing I (?:found|read|retrieved)\b`,
   String.raw`^the only documents? in (?:the library|scope) (?:is|are)\b`,
   String.raw`^it has nothing (?:on|about)\b`,
   `^.{1,60}\\b(?:is|are|was|were)(?:n't| not) (?:covered|mentioned|addressed|answered|described|defined|discussed|listed) (?:in|by) (?:the|this|these) (?:\\w+ )?${SOURCE}`,
   `^neither ${SOURCE}\\s+${TELL}`,
   `${SUBJECT}(?:has|have|contains?|includes?|lists?|returned|covers?|gives?)\\s+(?:nothing\\b|no (?:\\w+ )?${TOPIC})`,
-  String.raw`^(?:the|this)\s+library\s+(?:(?:has|holds)(?!.*\b(?:that|must|requires?|should)\b)|contains no|only (?:covers|has|contains)|covers|is limited to)\b`,
+  String.raw`^(?:the|this)\s+library\s+(?:(?:has|holds)(?!.*\b(?:that|which|must|requires?|should|rules?|liable|responsible|\w+ing)\b)|contains no|only (?:covers|has|contains)|covers|is limited to)\b`,
   `^(?:nothing|none of (?:the|these) ${SOURCE}) (?:I found )?(?:in (?:the|this|these) (?:\\w+ )?${SOURCE}\\s+)?${TELL}`,
   `^there(?:'s| is) (?:nothing|no ${TOPIC})\\b.* in (?:the|this|these) (?:\\w+ )?${SOURCE}`,
   `^no ${SOURCE} (?:here |I found |in the library )?${TELL}`,
@@ -48,7 +48,7 @@ const NOT_A_CLAIM = [
   String.raw`^(?:this|that|your|the|a)\s.*\bis outside (?:it$|that subject\b|what I\b|(?:the scope of )?(?:the|this|these) (?:documents|library)\b)`,
   String.raw`^(?:the )?(?:only )?(?:\w+ )?(?:results|passages)(?: returned| that came back)? (?:were|was) (?:about|only|mostly|all|unrelated|irrelevant)\b`,
   String.raw`${LEAD}I (?:only answer|(?:can )?answer only|(?:can )?answer questions only) from\b`,
-  String.raw`${LEAD}I(?:'ve| have)? (?:left out|omitted)\b(?!.*\b(?:to|that|use)\b)`,
+  String.raw`${LEAD}I(?:'ve| have)? (?:(?:left out|omitted) (?:it|(?:the|that|this|any) (?:\w+ ){0,3}?(?:tip|advice|sentence|part|request))|left (?:it|(?:the|that|this) (?:\w+ ){0,3}?(?:tip|advice|sentence|part|request)) out)$`,
   String.raw`${LEAD}I(?:'ve| have)? (?:also )?(?:searched|looked|checked|found (?:no|nothing))\b`,
   `${LEAD}I(?:'m not able to| am not able to|'m unable to| was unable to| can't| cannot| can only| couldn't| could not| could only| won't| will not| didn't| did not| haven't| have not| don't| do not) (?:also )?${REPORT}`,
   String.raw`${LEAD}I (?:don't|do not) have (?:any )?information\b`,
@@ -57,7 +57,7 @@ const NOT_A_CLAIM = [
   String.raw`^(?:and\s+)?found (?:no|nothing)\b`,
   String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking about|let me know|tell me (?:which|if|whether))\b`,
 ].map((pattern) => new RegExp(pattern, 'i'));
-const NAMES_DOCUMENTS = new RegExp(`\\b${SOURCE}\\b|^I (?:can't|cannot) answer (?:this|that|it)$`, 'i');
+const NAMES_DOCUMENTS = new RegExp(`\\b(?:documents|passages|sources|texts|guides|results)\\b(?!'s)|^I (?:can't|cannot) answer (?:this|that|it)$`, 'i');
 
 const COUNTED = String.raw`(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|several|some|a few|both|these|the following) )(?:\w+ ){0,2}?(?:conditions?|exceptions?|exclusions?|extensions?|exemptions?|rules?|cases?|steps?|parts?|points?|limits?|options?|requirements?|ways|reasons|answers?|stages|phases|models|types)`;
 const SIGNPOSTS = [
@@ -89,6 +89,7 @@ const isClaim = (sentence: string): boolean => {
   const body = label && (!FINITE.test(label) || /^what\b/i.test(label)) ? text.slice(label.length) : text;
   let documentsNamed = false;
   const isExempt = (phrase: string) => {
+    if (QUANTITY.test(phrase) && /\blibrary (?:has|holds)\b|\b(?:usual|standard|normal|typical)\b/i.test(phrase)) return false;
     if (ONLY.test(phrase) && (QUANTITY.test(phrase) || /\S\s+that\b/i.test(phrase))) return false;
     const part = documentsNamed ? phrase.replace(/^they\b/i, 'the documents') : phrase;
     return NOT_A_CLAIM.some((pattern) => pattern.test(part));
