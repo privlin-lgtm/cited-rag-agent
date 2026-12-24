@@ -126,6 +126,11 @@ From nothing to the spec's four tables:
   - Runs with no plant pass every citation, their excerpts show only stored chunk text, and each stored cited sentence still appears, in order, in the recorded `cited_text` (so a change in sentence splitting fails).
   - Planted runs fail with the recorded reason: a block range past the end or reversed or empty (`blocks`), a result the run never sent (`index`), a document outside the scope (`scope`), and a changed number in the block Claude saw (`text`).
   - A changed `INGEST_VERSION` fails a named test until the fixture is recorded again.
+- **Citation e2e PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
+  - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.
+  - It opens each citation's excerpt and its "Open source" link, and finds the cited sentence on the page the link names, in the committed PDF of the document the link names.
+  - It fails when the link names no page or another page.
 
 ## Risks
 1. **M3 slips past Thursday morning:** the walk-through and the application move to Thursday afternoon; the planning session flags it as soon as it's clear.
