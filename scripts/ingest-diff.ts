@@ -134,11 +134,13 @@ export const report = ({ filename, base, head, lostInExtraction, lostInChunking,
     const groups = Map.groupBy(rows, ({ content }) => content.replace(/\d+/g, '#'));
     return [
       `  ${label}: ${rows.length}${groups.size < rows.length ? ` (${groups.size} apart from their numbers)` : ''}`,
-      ...[...groups.values()].slice(0, samples).map((group) => {
-        const total = group.reduce((sum, { count }) => sum + count, 0);
-        const { locators } = group[0];
-        return `    ${locators.slice(0, 3).join(' or ')}${locators.length > 3 ? ` or ${locators.length - 3} more` : ''}  ${total > 1 ? `(${total}×) ` : ''}${clip(group[0].content)}`;
-      }),
+      ...[...groups.values()].slice(0, samples).flatMap((group) => [
+        ...group.slice(0, samples).map(({ locators, content, count }) => {
+          const places = `${locators.slice(0, 3).join(' or ')}${locators.length > 3 ? ` or ${locators.length - 3} more` : ''}`;
+          return `    ${places}  ${count > 1 ? `(${count}×) ` : ''}${clip(content)}`;
+        }),
+        ...(group.length > samples ? [`      … ${group.length - samples} more like this with other numbers`] : []),
+      ]),
       ...(groups.size > samples ? [`    … ${groups.size - samples} more, shown with a higher --samples`] : []),
     ];
   };
