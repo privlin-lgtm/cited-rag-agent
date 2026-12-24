@@ -85,6 +85,8 @@ export const assertFresh = (state: CorpusState, documents: { filename: string; s
       ...(row.sha256 === sha256 ? [] : [`${filename}: sha256 ${row.sha256.slice(0, 12)}, manifest has ${sha256.slice(0, 12)}`]),
     ];
   });
+  const listed = new Set(documents.map(({ filename }) => filename));
+  problems.push(...state.filter(({ filename }) => !listed.has(filename)).map(({ filename }) => `${filename}: not in the manifest, so this checkout may be older than the database; the Release workflow removes documents the manifest dropped`));
   if (problems.length) throw new Error(`The database does not match the manifest at ingest version ${INGEST_VERSION}; run npm run ingest:corpus.\n${problems.join('\n')}`);
 };
 

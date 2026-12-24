@@ -308,6 +308,10 @@ describe('the stale-data check', () => {
     ).toThrow(/x\.md[\s\S]*y\.md/);
   });
 
+  it('stops when the database holds a corpus document that is not in the manifest', async () => {
+    await expect(runEval(db, fakeEmbedder, ask, documents.filter(({ filename }) => filename !== 'rule.txt'))).rejects.toThrow(/rule\.txt: not in the manifest/);
+  });
+
   it('reads the corpus collection only', async () => {
     const own = await seeded();
     await ingestDocument(own, fakeEmbedder, { collection: 'upload:abc', filename: 'mine.md', kind: 'md', data: bytes('# Mine\nprivate text') });

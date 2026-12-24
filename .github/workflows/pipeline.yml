@@ -104,3 +104,18 @@ jobs:
             echo "::error::/api/health does not report the newest migration, $newest"
             exit 1
           fi
+      - name: Remove corpus documents that left the manifest
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+        run: |
+          status=0
+          npm run --silent ingest:corpus -- --prune > "$RUNNER_TEMP/prune.txt" || status=$?
+          cat "$RUNNER_TEMP/prune.txt"
+          {
+            echo '### Remove documents that left the manifest'
+            echo '```'
+            cat "$RUNNER_TEMP/prune.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
