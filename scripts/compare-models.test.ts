@@ -46,6 +46,7 @@ it('asks both models every question, swaps who goes first, and scores each answe
   expect(rows.map(({ id, model: name }) => `${id} ${name}`)).toEqual(['cancel claude-sonnet-5-5', 'cancel claude-sonnet-5-6', 'weather claude-sonnet-5-6', 'weather claude-sonnet-5-5']);
   expect(seen).toEqual([1, 2, 3, 4]);
   expect(pick(rows, 'cancel', 'claude-sonnet-5-6')).toMatchObject({ status: 'complete', rightSource: true, citations: 1, passed: 1, steps: 1, blankReasons: 1, keywordFallbacks: 0, inputTokens: 2000, outputTokens: 200 });
+  expect(pick(rows, 'cancel', 'claude-sonnet-5-6').segments).toEqual([{ text: '30 minutes | in full.', refs: [0] }]);
   expect(pick(rows, 'cancel', 'claude-sonnet-5-6').costUsd).toBeCloseTo(0.006, 10);
   expect(pick(rows, 'weather', 'claude-sonnet-5-6')).toMatchObject({ status: 'error', error: 'Overloaded', rightSource: null, costUsd: 0 });
   expect(Object.fromEntries(summary(rows.filter((row) => row.model === 'claude-sonnet-5-6')))).toMatchObject({ Questions: '2', 'Right source cited': '1/1', 'Not covered, cited nothing': '0/1', 'Citations passed': '1/1', Errors: '1' });

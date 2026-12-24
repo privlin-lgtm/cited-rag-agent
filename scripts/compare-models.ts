@@ -24,6 +24,7 @@ export type Row = TokenCounts & {
   status: 'complete' | 'cut_off' | 'declined' | 'error';
   error: string | null;
   answer: string;
+  segments: { text: string; refs: number[] }[];
   citations: number;
   passed: number;
   rightSource: boolean | null;
@@ -69,6 +70,7 @@ const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Q
     status: ended?.status ?? 'error',
     error: failure ?? reported?.message ?? null,
     answer: (ended?.segments ?? []).map(({ text }) => text).join(''),
+    segments: ended?.segments ?? [],
     citations: results.length,
     passed: results.filter(({ ok }) => ok).length,
     rightSource: 'notCovered' in item ? null : firstMatchRank(passing.map(({ file, locator }) => ({ filename: file, locator })), item.expected) !== null,
