@@ -19,6 +19,10 @@ updates:
         patterns:
           - "next"
           - "eslint-config-next"
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/postcss"
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
