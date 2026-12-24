@@ -166,10 +166,11 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
       const { results, excerpts } = await checkCitations(deps.db, sent, scope, citations, deps.sourceUrlOf);
       const finished = message.stop_reason === 'end_turn';
+      const stopped = finished && refusedRounds > 0;
       emit({
         type: 'citations',
-        status: finished && !refusedRounds ? 'complete' : 'cut_off',
-        ...(finished && refusedRounds ? { stopped: 'spending' as const } : {}),
+        status: finished && !stopped ? 'complete' : 'cut_off',
+        ...(stopped ? { stopped: 'spending' as const } : {}),
         segments: answerSegments(blocks),
         results,
         excerpts,
@@ -200,7 +201,7 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
 
     const lastResult = toolResults[toolResults.length - 1];
     const lastBlock = (lastResult.content as (SearchResultBlockParam | TextBlockParam)[]).at(-1);
-    if (lastBlock && round > 0) {
+    if (lastBlock && round > 0 && !overHold) {
       lastBlock.cache_control = { type: 'ephemeral' };
       breakpoints.push(lastBlock);
       if (breakpoints.length > 2) delete breakpoints.shift()?.cache_control;

@@ -100,7 +100,7 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
           };
           const totals = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
           let cost = 0;
-          const run = { status: 'error' as 'complete' | 'cut_off' | 'declined' | 'error' | 'abandoned', rounds: 0, toolCalls: 0, keywordFallbacks: 0 };
+          const run = { status: 'error' as 'complete' | 'cut_off' | 'declined' | 'error' | 'abandoned', rounds: 0, toolCalls: 0, keywordFallbacks: 0, stopped: undefined as 'spending' | undefined };
           const result = () => ({ model: deps.model.id, ...totals, costUsd: cost, latencyMs: Math.round(performance.now() - started) });
           let recording: Promise<unknown> = Promise.resolve();
           const record = ({ anthropic: usage }: Extract<AgentEvent, { type: 'usage' }>) => {
@@ -134,7 +134,10 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
                 (event) => {
                   if (event.type === 'usage') return record(event);
                   if (event.type === 'error') return fail(event.message, event.excerpts);
-                  if (event.type === 'citations') run.status = event.status;
+                  if (event.type === 'citations') {
+                    run.status = event.status;
+                    run.stopped = event.stopped;
+                  }
                   if (event.type === 'step') {
                     run.rounds = event.round;
                     run.toolCalls++;

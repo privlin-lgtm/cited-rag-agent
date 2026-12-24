@@ -1,5 +1,4 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { Usage } from '@anthropic-ai/sdk/resources/messages';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,7 +9,7 @@ import { loadManifest } from '../lib/corpus';
 import { postgresDb, type Db } from '../lib/db';
 import { createEmbedder, type Embedder } from '../lib/embed';
 import { firstMatchRank, loadQuestions, type Question } from '../lib/evals';
-import { costUsd, type PricedModel, type TokenCounts } from '../lib/pricing';
+import { costUsd, tokenCounts, type PricedModel, type TokenCounts } from '../lib/pricing';
 import { assertFresh, corpusState } from './eval';
 
 const MODELS = ['claude-sonnet-5-5', 'claude-sonnet-5-6'] as const satisfies readonly PricedModel[];
@@ -44,13 +43,13 @@ export const recordRun = async (modelId: PricedModel, item: Question, run: (emit
     (error: Error) => error.message,
   );
   const latencyMs = Math.round(performance.now() - started);
-  const usages = events.flatMap((event): Usage[] => (event.type === 'usage' ? [event.anthropic] : []));
-  const total = (count: (usage: Usage) => number | null) => usages.reduce((sum, usage) => sum + (count(usage) ?? 0), 0);
+  const usages = events.flatMap((event) => (event.type === 'usage' ? [tokenCounts(event.anthropic)] : []));
+  const total = (key: keyof TokenCounts) => usages.reduce((sum, usage) => sum + usage[key], 0);
   const counts = {
-    inputTokens: total((usage) => usage.input_tokens),
-    outputTokens: total((usage) => usage.output_tokens),
-    cacheReadTokens: total((usage) => usage.cache_read_input_tokens),
-    cacheWriteTokens: total((usage) => usage.cache_creation_input_tokens),
+    inputTokens: total('inputTokens'),
+    outputTokens: total('outputTokens'),
+    cacheReadTokens: total('cacheReadTokens'),
+    cacheWriteTokens: total('cacheWriteTokens'),
   };
   const steps = events.flatMap((event) => (event.type === 'step' ? [event] : []));
   const ended = events.find((event) => event.type === 'citations');

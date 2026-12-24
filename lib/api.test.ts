@@ -290,14 +290,14 @@ describe('POST /api/ask', () => {
   it('stops searching once the run has spent its hold, sends the answer as cut off, and leaves the actual cost in the window', async () => {
     script = (calls) =>
       calls.length === 1
-        ? costing(0.25, reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 3 })], 'tool_use'))
+        ? costing(RESERVE_MICRO_USD / 1e6, reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 3 })], 'tool_use'))
         : reply([text('I could not finish searching.')], 'end_turn');
     const lines = await events(await handleAsk(askRequest({ question: 'How long to cancel?' }), deps()));
     expect(lines.map(({ type }) => type)).toEqual(['step', 'answer', 'citations', 'done']);
     expect(lines[0]).toMatchObject({ hits: [], error: expect.stringContaining('reached its spending limit') });
-    expect(lines[2]).toMatchObject({ status: 'cut_off' });
-    expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ event: 'ask', status: 'cut_off' });
-    expect(await spent('anthropic:usd')).toBe(250_400);
+    expect(lines[2]).toMatchObject({ status: 'cut_off', stopped: 'spending' });
+    expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ event: 'ask', status: 'cut_off', stopped: 'spending' });
+    expect(await spent('anthropic:usd')).toBe(RESERVE_MICRO_USD + 400);
     expect(await spent('embed:tokens')).toBe(0);
   });
 
