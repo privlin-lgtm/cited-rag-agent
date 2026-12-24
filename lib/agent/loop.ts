@@ -72,9 +72,6 @@ export type AgentDeps = {
   signal: AbortSignal;
 };
 
-const KEYWORD_NOTE =
-  'Note from the app: semantic search was unavailable, so search_documents matched words, not meaning, in this round. It can miss passages that use other words. Before you conclude that the documents do not cover the question, try keyword_search with terms the documents would use.';
-
 type Breakpoint = { cache_control?: SearchResultBlockParam['cache_control'] };
 
 const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlOf']): Excerpt[] => {
@@ -199,6 +196,6 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       breakpoints.push(lastBlock);
       if (breakpoints.length > 2) delete breakpoints.shift()?.cache_control;
     }
-    messages.push({ role: 'user', content: runs.some(({ fallback }) => fallback) ? [...toolResults, { type: 'text', text: KEYWORD_NOTE }] : toolResults });
+    messages.push({ role: 'user', content: toolResults });
   }
 };

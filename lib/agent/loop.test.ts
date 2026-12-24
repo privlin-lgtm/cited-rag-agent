@@ -392,29 +392,32 @@ describe('runAgent', () => {
     expect(step.hits.length).toBeGreaterThan(0);
   });
 
-  it('tells the model once per round that keyword search stood in, after every tool result and never inside one', async () => {
+  it('tells the model in the result titles that keyword search stood in, and adds no text after the tool results', async () => {
     const failing: Embedder = async () => {
       throw new Error('Voyage is down');
     };
-    const { model, calls } = scripted((so) => {
-      if (so.length === 1) return reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' }), toolUse('t2', 'search_documents', { query: 'refund a transfer' })], 'tool_use');
-      if (so.length === 2) return reply([toolUse('t3', 'keyword_search', { terms: 'cancel' })], 'tool_use');
-      return reply([text('Done.')], 'end_turn');
-    });
+    const { model, calls } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' }), toolUse('t2', 'keyword_search', { terms: 'cancel' }), toolUse('t3', 'search_documents', { query: 'zebra' })], 'tool_use')
+        : reply([text('Done.')], 'end_turn'),
+    );
     await run(model, { embed: failing });
-    const users = calls[2].messages.filter(({ role }) => role === 'user').map(({ content }) => content as { type: string; text?: string }[]);
-    expect(users[1].map(({ type }) => type)).toEqual(['tool_result', 'tool_result', 'text']);
-    expect(users[1][2].text).toContain('matched words, not meaning');
-    expect(users[1][2].text).not.toContain('Voyage is down');
-    expect(users[2].map(({ type }) => type)).toEqual(['tool_result']);
-    for (const result of toolResults(calls[2]))
-      if (Array.isArray(result.content) && result.content.some(({ type }) => type === 'search_result')) expect(result.content.every(({ type }) => type === 'search_result')).toBe(true);
+    expect((calls[1].messages.at(-1)!.content as { type: string }[]).map(({ type }) => type)).toEqual(['tool_result', 'tool_result', 'tool_result']);
+    const titles = toolResults(calls[1]).map(({ content }) => (content as { type: string; title?: string; text?: string }[]).map(({ title, text: body }) => title ?? body));
+    expect(titles[0].length).toBeGreaterThan(0);
+    expect(titles[0].every((title) => title?.endsWith(' · keyword match'))).toBe(true);
+    expect(titles[1].length).toBeGreaterThan(0);
+    expect(titles[1].some((title) => title?.includes('keyword match'))).toBe(false);
+    expect(titles[2]).toEqual([expect.stringContaining('Semantic search was unavailable')]);
+    expect(calls[1].tools?.find((tool) => 'name' in tool && tool.name === 'search_documents')).toMatchObject({ description: expect.stringContaining('"keyword match"') });
+    expect(JSON.stringify(calls[1])).not.toContain('Voyage is down');
   });
 
-  it('sends no such note when the query was embedded', async () => {
+  it('leaves the result titles alone when the query was embedded', async () => {
     const { model, calls } = scripted((so) => (so.length === 1 ? reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' })], 'tool_use') : reply([text('Done.')], 'end_turn')));
     await run(model);
-    expect((calls[1].messages.at(-1)!.content as { type: string }[]).map(({ type }) => type)).toEqual(['tool_result']);
+    expect(searchResults(calls[1]).length).toBeGreaterThan(0);
+    expect(searchResults(calls[1]).some(({ title }) => title.includes('keyword match'))).toBe(false);
   });
 
   it('cannot be pushed outside its scope by a tool argument, so a citation of what was never sent fails as unchecked', async () => {
