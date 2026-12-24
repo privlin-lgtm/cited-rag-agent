@@ -1,4 +1,4 @@
-import { getDocumentProxy } from 'unpdf';
+import { getResolvedPDFJS } from 'unpdf';
 import type { Db } from './db';
 import type { Embedder } from './embed';
 import { ingestDocument } from './ingest';
@@ -40,10 +40,14 @@ export const prepareUpload = async (name: string, data: Uint8Array) => {
   let parts: Part[];
   try {
     if (kind === 'pdf') {
-      const pdf = await getDocumentProxy(new Uint8Array(data));
-      const pages = pdf.numPages;
-      await pdf.loadingTask.destroy();
-      if (pages > MAX_UPLOAD_PAGES) throw new UploadError(`The PDF has ${pages} pages; the limit is ${MAX_UPLOAD_PAGES}.`, 413);
+      const { getDocument } = await getResolvedPDFJS();
+      const opening = getDocument({ data: new Uint8Array(data) });
+      try {
+        const { numPages } = await opening.promise;
+        if (numPages > MAX_UPLOAD_PAGES) throw new UploadError(`The PDF has ${numPages} pages; the limit is ${MAX_UPLOAD_PAGES}.`, 413);
+      } finally {
+        await opening.destroy();
+      }
     }
     ({ parts } = await extract(kind, data));
   } catch (error) {

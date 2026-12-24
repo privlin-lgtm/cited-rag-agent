@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { extractText } from 'unpdf';
+import { extractText, getResolvedPDFJS } from 'unpdf';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrate } from '../scripts/migrate';
 import { pgliteDb, type Db } from './db';
@@ -9,7 +9,7 @@ import { ingestUpload, MAX_UPLOAD_BYTES, MAX_UPLOAD_TOKENS, prepareUpload, Uploa
 
 vi.mock('unpdf', async (original) => {
   const unpdf = await original<typeof import('unpdf')>();
-  return { ...unpdf, extractText: vi.fn(unpdf.extractText) };
+  return { ...unpdf, extractText: vi.fn(unpdf.extractText), getResolvedPDFJS: vi.fn(unpdf.getResolvedPDFJS) };
 });
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -61,6 +61,26 @@ describe('prepareUpload', () => {
     const error = await rejection(() => prepareUpload('scan.pdf', makePdf([[], []])));
     expect(error.status).toBe(422);
     expect(error.message).toContain('OCR is out of scope');
+  });
+
+  it.each([
+    ['opens', makePdf([['Text.']]), null],
+    ['is over the page limit', makePdf(Array.from({ length: 41 }, () => ['Text.'])), 413],
+    ['cannot be opened', bytes('Just text.'), 422],
+  ])('releases a PDF that %s', async (_name, data, status) => {
+    const pdfjs = await getResolvedPDFJS();
+    const released = vi.fn();
+    vi.mocked(getResolvedPDFJS).mockResolvedValueOnce({
+      ...pdfjs,
+      getDocument: (source) => {
+        const opening = pdfjs.getDocument(source);
+        const destroy = opening.destroy.bind(opening);
+        opening.destroy = () => destroy().then(released);
+        return opening;
+      },
+    });
+    expect(await prepareUpload('a.pdf', data).then(() => null, ({ status: refused }) => refused)).toBe(status);
+    expect(released).toHaveBeenCalledOnce();
   });
 
   it('logs a PDF.js error it cannot name while refusing the file, and lets a fault that is not about the file through', async () => {
