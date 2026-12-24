@@ -106,7 +106,6 @@ describe('uncitedEnds', () => {
     "That's not refundable: the documents don't cover exceptions.",
     "If it's a scam, the bank won't refund you: the documents don't cover it.",
     "Banks that don't comply aren't liable: the documents don't cover it.",
-    "**That's refundable.** The documents don't cover it.",
     "A transfer that isn't mentioned in this guide won't be refunded.",
     "**Alerts stop payment fraud.** The documents don't cover this.",
     "I can't confirm this as refunds take ten days.",
@@ -241,6 +240,8 @@ describe('uncitedEnds', () => {
     "I searched for wire transfers, overnight payments and refunds.",
     "Payment blocks and holds: the documents don't cover them.",
     "Fees for stop payments: the documents don't list any.",
+    'There is no information in the documents about mortgage rates.',
+    'Try asking how long a sender has to cancel a remittance transfer.',
     'The library has the CFPB guide, the Regulation E text and PSD2.',
     "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
@@ -303,6 +304,8 @@ describe('uncitedEnds', () => {
 
   it('does not take a whole bold sentence with the cited sentence after it', () => {
     expect(uncited([['**Always use a strong password with two factors.** '], ['The fee is $5.', true]])).toEqual(['**Always use a strong password with two factors.**']);
+    expect(uncited([["**That's refundable.** The documents don't cover it."]])).toEqual(["**That's refundable.**"]);
+    expect(uncited([['**Never share your PIN.** '], ['The fee is $5.', true]])).toEqual(['**Never share your PIN.**']);
   });
 
   it('never ends a mark inside a bold span', () => {

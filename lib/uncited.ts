@@ -28,7 +28,7 @@ const NOT_A_CLAIM = [
   `${SUBJECT}(?:(?:do|does|did)(?:n't| not)|never|only|may) (?:appear to |seem to |\\w+ly )?${TELL}`,
   `${SUBJECT}(?:(?:contains?|lists?|mentions?|includes?) no\\b|(?:has|have|covers?|gives?|returned) (?:nothing\\b|no (?:\\w+ )?(?:mention|information|reference|section|passage|answer|figure|documents?)\\b))`,
   `^(?:nothing|no|neither|none of (?:the|these)) (?:in (?:the|this|these) )?(?:\\w+ )?${SOURCE} (?:here |I found )?${TELL}`,
-  `^(?:nothing I (?:found|read|retrieved)\\b|it has nothing on\\b|there(?:'s| is) (?:nothing|no)\\b.* in (?:the|this|these) (?:\\w+ )?${SOURCE}$)`,
+  `^(?:nothing I (?:found|read|retrieved)\\b|it has nothing on\\b|there(?:'s| is) (?:nothing|no)\\b.* in (?:the|this|these) (?:\\w+ )?${SOURCE}(?: (?:about|on) .*)?$)`,
   `^(?!.*\\b(?:must|should|can|will)\\b)(?:\\S+ ){1,12}?(?:${NOT} |(?<='s )not )(?:(?:covered|mentioned|addressed|answered|described|defined|discussed|listed) )?(?:in|by) (?:the|this|these) (?:\\w+ )?${SOURCE}(?: (?:(?:that )?I \\w+|provided|available(?: to me)?|in (?:the|this) library))?$`,
   String.raw`^(?:the|this) library (?:covers|is limited to|(?:has|holds) (?:only|the|\w+ (?:\w+ )?(?:documents|sources)))\b`,
   String.raw`^(?:the |only )*(?:\w+ )?(?:results|passages)(?: returned| that came back)? (?:were|was) (?:about|only|mostly|all|unrelated|irrelevant)\b`,
@@ -42,7 +42,7 @@ const NOT_A_CLAIM = [
   String.raw`^I can (?:also )?(?:look|search|check|compare)\b`,
   String.raw`^(?:a|my) search(?:es)? for\b(?!.*\bfound (?!no))`,
   String.raw`^(?:found (?:no|nothing)|did(?:n't| not) find)\b`,
-  String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking about|let me know|tell me (?:which|if|whether))\b`,
+  String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking|let me know|tell me (?:which|if|whether))\b`,
 ].map((pattern) => new RegExp(pattern, 'i'));
 const PRONOUN = /^(?:they|it|which) (?:do|does)(?:n't| not) (?:(?:mention|say|address|discuss|include|state|specify|explain)\b|cover (?:this|that|it)$)/i;
 const HEDGED_CLAIM = new RegExp(`\\b(?:only|library (?!has no))\\b.*(?:\\bthat\\b|${AMOUNT})`, 'i');
@@ -107,7 +107,7 @@ const isUncitedRow = (row: string) =>
 const sentencesOf = (line: string) => {
   const pieces = rawSentences(line).flatMap((sentence) => {
     const bold = /^(\W*\*\*[^*]+[.!?]["”)]*\*\*\s+)(\S.*)$/s.exec(sentence);
-    return bold && words(bold[1]) > LABEL_WORDS ? [bold[1], bold[2]] : [sentence];
+    return bold && (words(bold[1]) > LABEL_WORDS || !isTitle(plain(bold[1]))) ? [bold[1], bold[2]] : [sentence];
   });
   const out: string[] = [];
   for (const piece of pieces) {
