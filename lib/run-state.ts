@@ -1,5 +1,6 @@
 import type { CitationCheck, Excerpt } from './agent/citations';
 import type { StepEvent } from './agent/loop';
+import { uncitedEnds } from './uncited';
 
 export type DoneEvent = {
   type: 'done';
@@ -45,8 +46,21 @@ export const reduce = (state: RunState, event: WireEvent): RunState => {
 
 export const checkedCount = (citations: CitationsEvent) => citations.results.filter(({ ok }) => ok).length;
 
-export const header = (citations: CitationsEvent) =>
-  citations.results.length > 0 ? `${checkedCount(citations)} of ${citations.results.length} citations checked` : 'no citations';
+export type Verdict = { tone: 'verified' | 'warning' | 'failed' | 'neutral'; label: string; uncited: number[] };
+
+export const verdict = (citations: CitationsEvent): Verdict => {
+  const total = citations.results.length;
+  const checked = checkedCount(citations);
+  const cutOff = citations.status === 'cut_off';
+  const uncited = uncitedEnds(citations.segments, cutOff);
+  const label = [
+    ...(cutOff ? ['cut off'] : []),
+    total > 0 ? `${checked} of ${total} citations checked` : 'no citations',
+    ...(uncited.length ? [`${uncited.length} ${uncited.length === 1 ? 'sentence' : 'sentences'} without a citation`] : []),
+  ].join(' · ');
+  const tone = total > 0 && checked === 0 ? 'failed' : cutOff || uncited.length || checked < total ? 'warning' : total === 0 ? 'neutral' : 'verified';
+  return { tone, label, uncited };
+};
 
 export type Marker = { kind: 'checked'; n: number } | { kind: 'unchecked'; reason: string };
 
