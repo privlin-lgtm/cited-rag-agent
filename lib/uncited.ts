@@ -17,7 +17,7 @@ const COMMAND = /^(?!(?:plus|including|under|in|for|on|if|with|about|to|by|from|
 const ONLY = /\bonly\b/i;
 const CLAUSE = /[,;]?\s+(?:but|yet|though|although|however|while|so|because)\s+|\s*;\s*/i;
 const SUBORDINATE = /^(?:although|though|while|because|since|as)\s+(?!you\b|it\b)/i;
-const PHRASE = /\s*[,(—–]\s*|\s+-\s+|\s+and\s+(?!(?:\S+\s+){1,3}documents?\b)/i;
+const PHRASE = /\s*[,(—–]\s*|:\s+|\s+-\s+|\s+and\s+(?!(?:\S+\s+){1,3}documents?\b)/i;
 const CONJUNCTION = /^(?:(?:and|so|but|yet|though|although|however|while)\b,?\s+|(?:because|since|as)\s+(?!you\b|it\b))+/i;
 
 const SOURCE = String.raw`(?:documents?|library|passages?|sources?|texts?|guides?|corpus|(?:search )?results)(?!'s)`;
@@ -47,7 +47,8 @@ const NOT_A_CLAIM = [
   `^(?:the|a|an)\\s.*\\b(?:is|are|was|were)(?:n't| not) in (?:the|this|these) (?:\\w+ )?${SOURCE}\\b(?: I \\w+)?$`,
   String.raw`^(?:this|that|your|the|a)\s.*\bis outside (?:it$|that subject\b|what I\b|(?:the scope of )?(?:the|this|these) (?:documents|library)\b)`,
   String.raw`^(?:the )?(?:only )?(?:\w+ )?(?:results|passages)(?: returned| that came back)? (?:were|was) (?:about|only|mostly|all|unrelated|irrelevant)\b`,
-  String.raw`^I only answer from\b`,
+  String.raw`${LEAD}I (?:only answer|(?:can )?answer only|(?:can )?answer questions only) from\b`,
+  String.raw`${LEAD}I(?:'ve| have)? (?:left out|omitted)\b(?!.*\b(?:to|that|use)\b)`,
   String.raw`${LEAD}I(?:'ve| have)? (?:also )?(?:searched|looked|checked|found (?:no|nothing))\b`,
   `${LEAD}I(?:'m not able to| am not able to|'m unable to| was unable to| can't| cannot| can only| couldn't| could not| could only| won't| will not| didn't| did not| haven't| have not| don't| do not) (?:also )?${REPORT}`,
   String.raw`${LEAD}I (?:don't|do not) have (?:any )?information\b`,
