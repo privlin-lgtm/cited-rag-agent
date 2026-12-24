@@ -98,6 +98,8 @@ describe('uncitedEnds', () => {
     "It doesn't cover this.",
     'Try asking your bank to reverse the payment.',
     'You can ask your bank for a refund within 60 days.',
+    'You can ask why your claim was denied within 30 days.',
+    'You may ask how the bank reached its decision within 60 days of the denial.',
     'Try asking your bank for a refund within 60 days.',
     "I'm not providing one, but banks must refund fraud within a day.",
     "Regulation E limits your liability for unauthorised transfers, and it doesn't cover this.",
