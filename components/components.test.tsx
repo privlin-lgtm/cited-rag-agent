@@ -83,6 +83,7 @@ describe('DocumentsPanel upload notice', () => {
 });
 
 describe('AnswerPanel citation header and markers', () => {
+  const STOPPED = 'This answer stopped before the end and may leave parts of the question out.';
   const NOT_CHECKED = 'This answer has no checked citation. Treat it as unverified.';
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const failed: CitationCheck = { ok: false, reason: 'text' };
@@ -100,7 +101,7 @@ describe('AnswerPanel citation header and markers', () => {
 
   it('counts one checked and one failed citation, with one [n] link and one "unchecked" badge', () => {
     const html = answer([checked, failed], [{ text: 'First.', refs: [0] }, { text: ' Second.', refs: [1] }]);
-    expect(badge(html, '1 of 2 citations checked')).toContain('bg-emerald-50');
+    expect(badge(html, '1 of 2 citations checked')).toContain('bg-amber-50');
     expect(count(html, 'href="#excerpt-1"')).toBe(1);
     expect(count(html, 'href="#excerpt-')).toBe(1);
     expect(count(html, '>unchecked<')).toBe(1);
@@ -123,8 +124,60 @@ describe('AnswerPanel citation header and markers', () => {
     expect(html).not.toContain('citations checked');
   });
 
-  it('keeps the cut-off badge beside "no citations"', () => {
-    expect(answer([], [{ text: 'Partial.', refs: [] }], 'cut_off')).toContain('>cut off<');
+  it('is green when the answer is complete and every sentence is cited', () => {
+    const html = answer([checked], [{ text: 'Thirty minutes.', refs: [0] }]);
+    expect(badge(html, '1 of 1 citations checked')).toContain('bg-emerald-50');
+    expect(html).not.toContain('>no citation<');
+    expect(html).not.toContain(STOPPED);
+  });
+
+  it('puts the cut-off warning in the badge of an answer that cites nothing', () => {
+    const html = answer([], [{ text: 'The documents do not cover this. The', refs: [] }], 'cut_off');
+    expect(badge(html, 'cut off · no citations')).toContain('bg-amber-50');
+    expect(html).toContain(STOPPED);
+  });
+
+  it("marks the uncited security tip and turns the badge amber (the answer recorded for Yuval's test 6)", () => {
+    const html = answer(
+      [checked, checked, { ...checked, excerpt: 2 }, checked],
+      [
+        { text: "Mojaloop's Account Lookup Service (ALS) is a generic central-service component of core Mojaloop. It provides routing and alignment to the Mojaloop API Specification", refs: [0] },
+        { text: ', and ', refs: [] },
+        { text: 'supports multiple look-up registries (Oracles)', refs: [1] },
+        { text: '. It implements use-cases including ', refs: [] },
+        { text: 'Participant Look-up, Party Look-up, and managing Participants Registry information', refs: [2] },
+        { text: ', and in effect acts as ', refs: [] },
+        { text: 'a switch with a persistence store for managing routing rules and configuration', refs: [3] },
+        { text: '.\n\nFor general security, use strong, unique passwords with multi-factor authentication and keep your software up to date.', refs: [] },
+      ],
+    );
+    expect(badge(html, '4 of 4 citations checked · 1 sentence without a citation')).toContain('bg-amber-50');
+    expect(html).not.toContain('bg-emerald-50');
+    expect(html).toMatch(/keep your software up to date\.<\/span><span><span class="[^"]*bg-amber-50[^"]*" title="No passage is cited for this sentence\.">no citation<\/span>/);
+    expect(count(html, '>no citation<')).toBe(1);
+  });
+
+  it("warns in the badge and in a line of its own when the answer was cut off (the ending recorded for Yuval's test 9)", () => {
+    const html = answer(
+      Array.from({ length: 34 }, () => checked),
+      [
+        { text: '## 2. Fee disclosure rules\n- **CFPB Compliance Guide:** ', refs: [] },
+        { text: 'Amounts disclosed must generally be exact.', refs: Array.from({ length: 34 }, (_, i) => i) },
+        { text: '\n- **CFPB Examination Procedures:** These turn the', refs: [] },
+      ],
+      'cut_off',
+    );
+    expect(badge(html, 'cut off · 34 of 34 citations checked')).toContain('bg-amber-50');
+    expect(html).not.toContain('bg-emerald-50');
+    expect(html).toContain(STOPPED);
+    expect(html).not.toContain('>no citation<');
+  });
+
+  it('marks an uncited table row inside its last cell and keeps the table', () => {
+    const html = answer([checked], [{ text: '| Rule | Limit |\n|---|---|\n| Regulation E | 30 minutes', refs: [0] }, { text: ' |\n| PSD2 | 13 months |', refs: [] }]);
+    expect(html.match(/<td /g)).toHaveLength(4);
+    expect(html.split('<td').find((cell) => cell.includes('13 months'))).toContain('>no citation<');
+    expect(count(html, '>no citation<')).toBe(1);
   });
 
   it('shows a declined answer as the declined message with no badge', () => {
@@ -169,7 +222,7 @@ describe("AnswerPanel formatting of the model's text", () => {
     for (const text of ['Fees | Taxes', '| Fees | Taxes |']) {
       const html = answer([{ text, refs: [] }]);
       expect(html).not.toContain('<table');
-      expect(html).toContain(`<span>${text}</span></p>`);
+      expect(html).toMatch(/<p [^>]*><span>\|? ?Fees \| Taxes/);
     }
   });
 

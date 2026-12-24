@@ -18,6 +18,7 @@ Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm r
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 and 11 and the schema (`0002_sections.sql`, ingest version 4, whole-section results).
+Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or protected PDF is refused with a 422).
 
 ## Stack
 - **App:** Next.js 16.5.3 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -48,6 +49,7 @@ Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 a
    - **Token cap:** a file of any kind whose estimated tokens exceed 100,000 is refused with a 413 that names the estimate and the cap. The estimate is the sum of `Math.ceil(chars / 4)` over the chunks, taken after extraction and chunking and before any embedding call. An upload whose estimate would take today's `embed:tokens` past 2M is refused with the reset time (feature 10).
    - **Scope:** the visitor's anonymous session (an httpOnly cookie). Uploads are deleted after 24 hours, and a second upload with the same filename in the same session replaces the first.
    - **Scanned PDFs:** a PDF that yields no text is rejected with a message saying OCR is out of scope.
+   - **Unreadable PDFs:** a PDF that `unpdf` cannot open, because it is damaged, incomplete or protected by a password or encryption, is refused with a 422 that says why. Nothing is stored, and an earlier upload of the same filename stays.
 3. **Ingest.**
    - **Extraction:** PDFs through `unpdf` `extractText(data, { mergePages: false })`, which returns per-page text and `totalPages`; add `serverExternalPackages: ['unpdf']` only if the bundler needs it. Markdown is split by headings, plain text by paragraphs.
    - **Cleanup (ingest version 3):**
@@ -101,7 +103,7 @@ Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 a
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
-     - `max_tokens` finishes with the answer marked "cut off"; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
+     - `max_tokens` finishes with the answer marked "cut off" in the header badge, which is then never green, with a line saying it stopped before the end; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
      - `refusal` ends the run with "Claude declined to answer this question" and no citations;
      - anything else throws.
    - **System prompt:**
@@ -131,7 +133,15 @@ Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 a
      - File and locator come from the database, never from the model's text.
      - A chunk cited through several indices is shown once, with all its cited sentences highlighted.
      - A failed citation shows in red as "unchecked", never as checked.
-     - The answer header reads "N of M citations checked". An answer that cites nothing (such as a plain "the documents don't cover this") reads "no citations" in a neutral badge; red is kept for answers whose citations were given and none passed the check. A refusal by the model (stop reason `refusal`) shows only "Claude declined to answer this question.", with no badge.
+     - The answer header reads "N of M citations checked". It is green only when the answer is complete, every citation passed and no sentence that needs a citation lacks one; otherwise it is amber and says why ("cut off", "2 sentences without a citation").
+     - **Sentences without a citation:** each one is marked "no citation" in the answer (`lib/uncited.ts`). A sentence counts as cited when any part of it is inside a cited block, and a table row is one sentence. Headings, lead-ins ending in a colon, questions, statements about what the documents don't say or what was searched, and signposts such as "Two conditions apply." when a cited sentence comes next need none. A heading that states a time, an amount or a claim with a common verb counts as a sentence. These are wording rules, not a judgement of meaning, and are kept short on purpose: some honest statements are marked, and an unusual claim can slip through. Known misses:
+       - a claim that shares a sentence with a cited part
+       - a claim joined to a statement about the documents ("The documents don't cover this, and refunds arrive the next day.", "A PIN blocks fraud: the documents don't cover it.") when it has none of the common verbs in the rule, such as "is", "must" or "costs", and no figure with a unit, or when it opens with "if", "how" or a similar word, or follows "which", "whereas" or "unless" with no comma
+       - "it", "they" or "which" after such a statement in the same sentence ("I searched for Zelle, but it doesn't mention fees."), which is read as the documents
+       - a claim worded as what the documents hold ("the library covers losses", "the guide mentions no limit"), or written as a lead-in, a question or a short heading without a common verb
+
+       A cited block that covers several sentences counts for all of them.
+     - A complete answer that cites nothing and has no sentence that needs a citation (such as a plain "the documents don't cover this") reads "no citations" in a neutral badge; red is kept for answers whose citations were given and none passed the check. A refusal by the model (stop reason `refusal`) shows only "Claude declined to answer this question.", with no badge.
      - **No answer in the documents:** the answer says so plainly, says what was searched for, and suggests one more specific question the documents could answer. A question, asked or suggested, needs no citation, so this answer still reads "no citations".
      - **More than one jurisdiction:** when a question could fall under more than one jurisdiction's rules (such as US Regulation E and the EU's PSD2) and does not say which, the answer covers each one separately under its own name, each with its own citations. If that would make the answer long, it gives a short version of each and asks which one the user means.
      - **Nothing from outside the documents:** when a question asks for something the documents don't hold (an uncited tip, advice, a guess), the answer covers the part they do hold and declines the rest in one sentence, without supplying it, even labelled.
