@@ -14,6 +14,7 @@ Revised 2026-11-29 with the eval modes (`fix/eval-hybrid-rrf`): feature 11 (keyw
 Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywordTerms` and `passages`, `npm run eval -- --trace`).
 Revised 2026-12-21 with Claude Sonnet 5.6 (feature 6, feature 10's overshoot bound, AI features): per-model request settings, 5.5 kept for rollback.
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
+Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 
 ## Stack
 - **App:** Next.js 16.4.5 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
