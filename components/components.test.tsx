@@ -84,11 +84,12 @@ describe('DocumentsPanel upload notice', () => {
 
 describe('AnswerPanel citation header and markers', () => {
   const STOPPED = 'This answer stopped before the end and may leave parts of the question out.';
+  const UNSEARCHED = 'Claude did not search the documents for this answer.';
   const NOT_CHECKED = 'This answer has no checked citation. Treat it as unverified.';
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const failed: CitationCheck = { ok: false, reason: 'text' };
-  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete') =>
-    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, citations: { type: 'citations', status, segments, results, excerpts: [] } }} running={false} />);
+  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete', steps = [step()]) =>
+    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps, citations: { type: 'citations', status, segments, results, excerpts: [] } }} running={false} />);
   const badge = (html: string, text: string) => html.match(new RegExp(`<span class="([^"]*)">${text}</span>`))?.[1];
   const count = (html: string, needle: string) => html.split(needle).length - 1;
 
@@ -180,8 +181,17 @@ describe('AnswerPanel citation header and markers', () => {
     expect(count(html, '>no citation<')).toBe(1);
   });
 
+  it('warns in the badge and in a line of its own when Claude answered without searching', () => {
+    const segments = [{ text: 'The documents do not cover this.', refs: [] }];
+    const html = answer([], segments, 'complete', []);
+    expect(badge(html, 'answered without searching · no citations')).toContain('bg-amber-50');
+    expect(html).toContain(UNSEARCHED);
+    expect(answer([], segments)).not.toContain(UNSEARCHED);
+  });
+
   it('shows a declined answer as the declined message with no badge', () => {
-    const html = answer([], [], 'declined');
+    const html = answer([], [], 'declined', []);
+    expect(html).not.toContain(UNSEARCHED);
     expect(html).toContain('Claude declined to answer this question.');
     expect(html).not.toMatch(/no citations|citations checked|rounded-full/);
     expect(html).not.toContain(NOT_CHECKED);
@@ -191,7 +201,7 @@ describe('AnswerPanel citation header and markers', () => {
 describe("AnswerPanel formatting of the model's text", () => {
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const answer = (segments: CitationsEvent['segments'], results: CitationCheck[] = []) =>
-    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, citations: { type: 'citations', status: 'complete', segments, results, excerpts: [] } }} running={false} />);
+    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps: [step()], citations: { type: 'citations', status: 'complete', segments, results, excerpts: [] } }} running={false} />);
 
   it('shows a heading line as a bold paragraph, without its markers or a heading element', () => {
     const html = answer([{ text: '## Summary\nA sender has 30 minutes to cancel.', refs: [] }]);
@@ -233,8 +243,18 @@ describe("AnswerPanel formatting of the model's text", () => {
   });
 });
 
+describe('Timeline with no steps', () => {
+  const timeline = (running: boolean, answered: boolean) => renderToStaticMarkup(<Timeline steps={[]} running={running} answered={answered} />);
+
+  it('says that no search ran once an answer arrived, and not before', () => {
+    expect(timeline(false, true)).toContain('No search ran for this question.');
+    expect(timeline(false, false)).toContain('Searches appear here as they happen.');
+    expect(timeline(true, false)).not.toMatch(/No search ran|Searches appear/);
+  });
+});
+
 describe('Timeline score labels', () => {
-  const timeline = (steps: StepEvent[]) => renderToStaticMarkup(<Timeline steps={steps} running={false} />);
+  const timeline = (steps: StepEvent[]) => renderToStaticMarkup(<Timeline steps={steps} running={false} answered={false} />);
 
   it('labels search_documents scores as similarity and keyword scores as keyword rank', () => {
     expect(timeline([step()]).replace(/<[^>]*>/g, '')).toContain('p. 1 similarity 0.612');
@@ -378,7 +398,7 @@ describe('ExcerptsPanel', () => {
   });
 
   const BEFORE = 'The passages behind each checked citation appear here, with the cited sentences highlighted.';
-  const CITES_NONE = 'This answer cites no passage, so there is no excerpt to show. The steps show what was searched.';
+  const CITES_NONE = 'This answer cites no passage, so there is no excerpt to show. The steps show any searches that ran.';
   const NONE_PASSED = "None of this answer's citations passed the check, so no excerpt is shown.";
   const DECLINED = 'Claude declined to answer, so there is no excerpt to show.';
   const ended = (status: CitationsEvent['status'], results: CitationCheck[], excerpts: Excerpt[] = []): CitationsEvent => ({ type: 'citations', status, segments: [], results, excerpts });

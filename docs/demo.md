@@ -18,7 +18,7 @@ The numbers below were measured on 21 October 2026. The cancellation question co
    - Say: "Checked means the sentences really are in a passage retrieved in this run. It does not prove that they support the claim; the highlighted excerpt is there so you can judge that."
 
 4. **2:30–3:00. No answer in the documents.** Type "What is the capital of France?" and click Ask.
-   - Point at the neutral "no citations" badge, and at the Excerpts column, which says that the answer cites no passage.
+   - Point at the neutral "no citations" badge, and at the Excerpts column, which says that the answer cites no passage. If Claude answers without searching first, the badge is amber and says so instead; point at that.
    - Say: "When the documents don't cover a question, the agent says so and cites nothing. It is told not to add anything from general knowledge, even when you ask it to."
 
 5. **3:00–3:45. Your own document.** Under "Your uploads", click "Upload a file" and pick `acme-pay-terms.pdf`.
