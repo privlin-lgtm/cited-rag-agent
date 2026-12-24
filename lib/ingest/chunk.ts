@@ -20,14 +20,10 @@ const isTableRule = (row: string) => {
   return rest.length > 0 && /^:?-+:?$/.test(first) && rest.every((cell) => /^:?-*:?$/.test(cell));
 };
 
-const split = (text: string, limit: number): string[] => {
-  if (estimateTokens(text) <= limit) return [text];
-  const found = SEPARATORS.find(([pattern]) => text.split(pattern).filter(Boolean).length > 1);
-  if (!found) return text.match(new RegExp(`[\\s\\S]{1,${limit * 4}}`, 'g')) ?? [];
-  const [pattern, joiner] = found;
+const pack = (pieces: string[], joiner: string, limit: number) => {
   const out: string[] = [];
   let current = '';
-  for (const piece of text.split(pattern).filter(Boolean).flatMap((part) => split(part, limit))) {
+  for (const piece of pieces) {
     if (current && estimateTokens(current + joiner + piece) > limit) {
       out.push(current);
       current = piece;
@@ -36,17 +32,15 @@ const split = (text: string, limit: number): string[] => {
   return current ? [...out, current] : out;
 };
 
-const splitRows = (rows: string[], limit: number) => {
-  const out: string[] = [];
-  let current = '';
-  for (const row of rows.flatMap((line) => split(line, limit))) {
-    if (current && estimateTokens(`${current}\n${row}`) > limit) {
-      out.push(current);
-      current = row;
-    } else current = current ? `${current}\n${row}` : row;
-  }
-  return current ? [...out, current] : out;
+const split = (text: string, limit: number): string[] => {
+  if (estimateTokens(text) <= limit) return [text];
+  const found = SEPARATORS.find(([pattern]) => text.split(pattern).filter(Boolean).length > 1);
+  if (!found) return text.match(new RegExp(`[\\s\\S]{1,${limit * 4}}`, 'g')) ?? [];
+  const [pattern, joiner] = found;
+  return pack(text.split(pattern).filter(Boolean).flatMap((part) => split(part, limit)), joiner, limit);
 };
+
+const splitRows = (rows: string[], limit: number) => pack(rows.flatMap((row) => split(row, limit)), '\n', limit);
 
 type Piece = { text: string; lines: [number, number]; header?: string };
 
