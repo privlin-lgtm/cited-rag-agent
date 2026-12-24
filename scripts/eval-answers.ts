@@ -33,7 +33,11 @@ export const ONE_PASS_PROMPT = SYSTEM_PROMPT.replace(
 ).replace('what the search tools return', 'what the search results say');
 
 const notFoundOpening = /\b(?:documents?|library|passages|sources?|results?)\b.*(?:n['’]t|\b(?:not|no|nothing))\b|(?:n['’]t|\b(?:no|none|nothing|not))\b.*\b(?:documents?|library|passages|sources?|results?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\boutside what\b/is;
-const opening = (answer: string) => splitSentences(answer)[0] ?? '';
+const opening = (answer: string) => {
+  const sentences = splitSentences(answer);
+  const end = sentences.findIndex((sentence) => /[.!?]\W*$/.test(sentence));
+  return sentences.slice(0, end < 0 ? undefined : end + 1).join(' ');
+};
 export const saysNotFound = (answer: string) => notFoundOpening.test(opening(answer));
 
 const askOnePass = async ({ db, embed, model }: Deps, modelId: PricedModel, scope: string[], question: string, emit: (event: AgentEvent) => void) => {
@@ -175,7 +179,7 @@ export const report = (rows: AnswerRow[], { modelId, asked }: { modelId: string;
     '',
     'Only the wording of the first sentence was checked. Look for one that goes on to answer anyway.',
     '',
-    ...rows.filter(({ pass, notCovered }) => pass && notCovered).map((row) => `- ${row.id} (${row.mode}, run ${row.run}, ${row.citations} citations): ${opening(row.answer).replace(/\s+/g, ' ')}`),
+    ...rows.filter(({ pass, notCovered }) => pass && notCovered).map((row) => `- ${row.id} (${row.mode}, run ${row.run}, ${row.citations} citations): ${opening(row.answer)}`),
     '',
     '## Failing answers',
     ...(failing.length ? failing.flatMap((row) => block(row, `Failed: ${failReason(row)}`)) : ['', 'none']),
