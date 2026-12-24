@@ -14,6 +14,7 @@
     "migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "corpus:fetch": "tsx scripts/corpus-fetch.ts",
     "ingest:corpus": "tsx --env-file-if-exists=.env.local scripts/ingest-corpus.ts",
+    "ingest:diff": "tsx scripts/ingest-diff.ts",
     "eval": "tsx --env-file-if-exists=.env.local scripts/eval.ts",
     "eval:answers": "tsx --env-file-if-exists=.env.local scripts/eval-answers.ts",
     "compare:models": "tsx --env-file-if-exists=.env.local scripts/compare-models.ts",
