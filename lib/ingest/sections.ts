@@ -63,7 +63,7 @@ export const headingsOf = (pages: string[][]): Heading[][] => {
       if (!kind) continue;
       const at = kind === 'title' ? titleStart(lines, i, free) : i;
       let length = i - at + 1;
-      while (length < MAX_HEADING_LINES && lines[at + length]) {
+      while (length < MAX_HEADING_LINES && lines[at + length] && lines[at + length].length <= MAX_HEADING_CHARS) {
         const [line, next] = [lines[at + length - 1], lines[at + length]];
         const nextKind = kindOf(next, false, romans);
         if (!continues(kind, line, next, length) || (nextKind && !(nextKind === 'title' && UNFINISHED.test(line)))) break;

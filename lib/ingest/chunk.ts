@@ -77,6 +77,7 @@ export const chunkParts = (parts: Part[]): Chunk[] => {
   let parentSize = 0;
   let parentKey: Section | null | undefined;
   for (const { locator, paragraphs } of parts) {
+    const printed = new Set(locator ? paragraphs.filter(({ text, section }) => section?.header && text.split('\n').includes(section.header)).map(({ section }) => section) : []);
     let items: Piece[] = [];
     let size = 0;
     let key: Section | null = null;
@@ -95,8 +96,7 @@ export const chunkParts = (parts: Part[]): Chunk[] => {
       size = 0;
     };
     for (const { text, lines, section } of paragraphs) {
-      const printed = locator && section?.header && paragraphs.some((other) => other.section === section && other.text.split('\n').includes(section.header!));
-      for (const piece of piecesOf(text, lines, section, printed ? section.header : undefined)) {
+      for (const piece of piecesOf(text, lines, section, printed.has(section) ? section?.header : undefined)) {
         const tokens = estimateTokens(piece.text);
         if (items.length && ((section ?? null) !== key || size + tokens > TARGET_TOKENS || piece.header !== items[0].header)) flush();
         key = section ?? null;

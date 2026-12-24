@@ -17,22 +17,9 @@ export const manifestSchema = z.object({
         attribution: z.string().min(1),
         sha256,
         note: z.string().min(1).optional(),
-        supersedes: filename.optional(),
       }),
     )
-    .min(1)
-    .refine(
-      (documents) => documents.every((document) => !document.supersedes || (document.supersedes !== document.filename && documents.some((other) => other.filename === document.supersedes))),
-      'supersedes must name another document in the manifest',
-    )
-    .refine((documents) => {
-      const older = new Map(documents.map((document) => [document.filename, document.supersedes]));
-      return documents.every(({ filename: start }) => {
-        let next = older.get(start);
-        for (let step = 0; next && next !== start && step < documents.length; step++) next = older.get(next);
-        return next === undefined;
-      });
-    }, 'supersedes links must not form a circle'),
+    .min(1),
   licenceFiles: z.array(z.object({ filename, sourceUrl: z.url(), sha256 })),
 });
 

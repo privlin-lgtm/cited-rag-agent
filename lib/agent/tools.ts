@@ -32,7 +32,7 @@ export const inputs = {
 export type ToolName = keyof typeof inputs;
 
 const descriptions: Record<ToolName, string> = {
-  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best matches with their file and location, each with the rest of its section, so that conditions and exceptions stay with their rule. A document that a newer version replaces is left out unless you name it in document_ids.',
+  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best matches with their file and location, each with the rest of its section, so that conditions and exceptions stay with their rule.',
   keyword_search: 'Exact-term search over the documents in scope, for section numbers, defined terms and phrases. All plain terms must appear, so send one to three exact terms or a quoted phrase, and write OR between alternatives.',
   read_neighbours: 'Read the sections just before and after the section a passage belongs to, when a search result is cut off. Pass the chunk id from the result source.',
   list_documents: 'List the documents in scope with their ids, titles and sizes.',
@@ -83,15 +83,7 @@ export const asRun = (input: unknown, found: Passage[], extra: Partial<ToolRun> 
   };
 };
 
-const newestIds = async (db: Db, scope: ReadonlySet<string>) => {
-  const old = await db.query<{ id: string }>(
-    `select d.id::text as id from documents d join documents newer on newer.collection = d.collection and newer.supersedes = d.filename
-     where d.id::text in (select jsonb_array_elements_text($1::text::jsonb)) and newer.id::text in (select jsonb_array_elements_text($1::text::jsonb))`,
-    [JSON.stringify([...scope])],
-  );
-  const superseded = new Set(old.map(({ id }) => id));
-  return [...scope].filter((id) => !superseded.has(id));
-};
+const effectiveIds = (requested: string[] | undefined, scope: ReadonlySet<string>) => (requested?.length ? requested.filter((id) => scope.has(id)) : [...scope]);
 const NOT_IN_SCOPE = 'None of the requested document_ids are in scope. Call list_documents to see the ids you can use.';
 
 export const orQuery = (query: string) => (query.match(/[\p{L}\p{N}][\p{L}\p{N}.§-]{2,}/gu) ?? []).join(' or ');
@@ -103,7 +95,7 @@ export const runTool = async ({ db, embed, scope }: ToolContext, name: string, r
 
   if (name === 'search_documents' || name === 'keyword_search') {
     const args = parsed.data as { query?: string; terms?: string; k: number; document_ids?: string[] };
-    const ids = args.document_ids?.length ? args.document_ids.filter((id) => scope.has(id)) : await newestIds(db, scope);
+    const ids = effectiveIds(args.document_ids, scope);
     const input = { ...args, document_ids: args.document_ids?.length ? ids : undefined };
     if (args.document_ids?.length && !ids.length) return failed(input, NOT_IN_SCOPE);
     if (name === 'keyword_search') return asRun(input, await wholeSections(db, await keywordSections(db, args.terms ?? '', { k: args.k, documentIds: ids })));
@@ -137,18 +129,15 @@ export const runTool = async ({ db, embed, scope }: ToolContext, name: string, r
     return asRun(args, rows.map((row) => ({ ...row, score: null })));
   }
 
-  const rows = await db.query<{ id: string; collection: string; filename: string; kind: string; chunks: number; replacedBy: string | null }>(
-    `select d.id::text as id, d.collection, d.filename, d.kind, count(c.id)::int as chunks,
-            (select min(n.filename) from documents n
-             where n.collection = d.collection and n.supersedes = d.filename and n.id::text in (select jsonb_array_elements_text($1::text::jsonb))) as "replacedBy"
+  const rows = await db.query<{ id: string; collection: string; filename: string; kind: string; chunks: number }>(
+    `select d.id::text as id, d.collection, d.filename, d.kind, count(c.id)::int as chunks
      from documents d left join chunks c on c.document_id = d.id
      where d.id::text in (select jsonb_array_elements_text($1::text::jsonb))
      group by d.id order by d.filename`,
     [JSON.stringify([...scope])],
   );
-  const nameOf = (collection: string, filename: string) => (collection === 'corpus' ? titleOf(filename) : filename);
   return {
-    content: [text(rows.length ? rows.map((row) => `${row.id} · ${nameOf(row.collection, row.filename)} · ${row.kind} · ${row.chunks} passages${row.replacedBy ? ` · replaced by ${nameOf(row.collection, row.replacedBy)}` : ''}`).join('\n') : 'No documents are in scope.')],
+    content: [text(rows.length ? rows.map((row) => `${row.id} · ${row.collection === 'corpus' ? titleOf(row.filename) : row.filename} · ${row.kind} · ${row.chunks} passages`).join('\n') : 'No documents are in scope.')],
     entries: [],
     hits: [],
     input: {},

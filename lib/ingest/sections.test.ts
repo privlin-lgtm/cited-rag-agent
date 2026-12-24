@@ -34,6 +34,10 @@ describe('headingsOf', () => {
     ).toEqual([[]]);
   });
 
+  it('never takes a whole paragraph under a heading for its title', () => {
+    expect(labels(['Section 3', `The provider ${'must refund the sender '.repeat(20)}.`])).toEqual([['Section 3']]);
+  });
+
   it('follows Roman numerals only in sequence, so a list that starts again at I opens no section', () => {
     expect(labels(['I. Definitions', 'Text.', 'II. Disclosures', 'Text.'], ['I. The omission misleads', 'II. It is material', 'III. Estimates'])).toEqual([['I. Definitions', 'II. Disclosures'], ['III. Estimates']]);
   });

@@ -41,7 +41,7 @@ export const keywordSearch = async (db: Db, terms: string, { k = 5, documentIds 
 
 const CANDIDATES_PER_RESULT = 5;
 
-const bestPerSection = (hits: Hit[], k: number) => {
+export const bestPerSection = (hits: Hit[], k: number) => {
   const seen = new Set<string>();
   return hits
     .filter(({ documentId, parent }) => {

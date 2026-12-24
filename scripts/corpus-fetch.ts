@@ -184,7 +184,7 @@ export const fetchCorpus = async () => {
   for (const { entry, bytes } of downloaded) await write(entry.filename, bytes);
   await write('mojaloop/LICENSE.md', licenceBytes);
   const manifest = manifestSchema.parse({
-    documents: downloaded.map(({ entry: { id, title, filename, kind, sourceUrl, licence, licenceUrl, attribution, sha256, note, supersedes } }) => ({
+    documents: downloaded.map(({ entry: { id, title, filename, kind, sourceUrl, licence, licenceUrl, attribution, sha256, note } }) => ({
       id,
       title,
       filename,
@@ -195,7 +195,6 @@ export const fetchCorpus = async () => {
       attribution,
       sha256,
       ...(note && { note }),
-      ...(supersedes && { supersedes }),
     })),
     licenceFiles: [{ filename: 'mojaloop/LICENSE.md', sourceUrl: licenceFileUrl, sha256: sha256(licenceBytes) }],
   });

@@ -140,7 +140,7 @@ From nothing to the spec's four tables:
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI, and `npm run e2e` passes.
   - `npm run ingest:diff` against `sandbox` reports 0 lost text and the same page counts for all nine documents.
   - Tests show the 117 PSD2 articles as sections in order, hand-picked paragraphs of the CFPB guide, the exam procedures, Regulation E and PSD2 in their sections, no chunk over 300 estimated tokens or across a page or section, and no parent over 800.
-  - Tests show a search returning a section once, whole and in order, each chunk with its own locator; a document ingested before version 4 answering as before; and a superseded document left out unless it is named.
+  - Tests show a search returning a section once, whole and in order, each chunk with its own locator, and a document ingested before version 4 answering as before.
   - `npm run smoke:sql` passes against a throwaway Postgres 18 with pgvector.
   - The evals workflow passes on the new passages, and `evals/threshold.json` is set again from that run. Paul confirms the merge by PR number.
 

@@ -78,17 +78,6 @@ describe('ingestDocument', () => {
     expect(await db.query('select section, parent, content from chunks')).toEqual([{ section: 'Fees › Wires', parent: 0, content: '# Fees\n## Wires\nTen dollars.' }]);
   });
 
-  it('records which document a file replaces, and changes that without a new ingest', async () => {
-    const supersedes = async () => (await db.query<{ supersedes: string | null }>('select supersedes from documents'))[0].supersedes;
-    await ingestDocument(db, counting, input());
-    expect(await supersedes()).toBeNull();
-    expect((await ingestDocument(db, counting, { ...input(), supersedes: 'guide-2019.md' })).status).toBe('skipped');
-    expect(await supersedes()).toBe('guide-2019.md');
-    expect((await ingestDocument(db, counting, input())).status).toBe('skipped');
-    expect(await supersedes()).toBeNull();
-    expect(calls).toBe(1);
-  });
-
   it('changes nothing on a second ingest at the same version', async () => {
     await ingestDocument(db, counting, input());
     const before = await chunkIds();

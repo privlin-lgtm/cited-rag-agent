@@ -17,7 +17,7 @@ Revised 2026-12-24 with the prompt grounding rules: feature 8 (nothing from outs
 Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm run eval:answers`, pass^3, the one-pass mode).
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
-Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 and 11 and the schema (`0002_sections.sql`, ingest version 4, whole-section results, `supersedes`).
+Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 and 11 and the schema (`0002_sections.sql`, ingest version 4, whole-section results).
 
 ## Stack
 - **App:** Next.js 16.5.1 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -68,7 +68,6 @@ Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 a
    - **Versioning** (b.1): an `INGEST_VERSION` constant in `lib/ingest/index.ts` is bumped whenever extraction, chunking, sentence splitting or the embedding model changes.
      - A document is skipped when its (collection, filename) row has the same SHA-256 and ingest version.
      - Otherwise, in one transaction, the old row is deleted (its chunks cascade) and the document is ingested again.
-   - **Superseded documents:** a manifest entry may name the older document it replaces in `supersedes` (a filename, because a re-ingest gives a document a new id). Both stay in the library. Searches leave the older one out when the newer one is in scope, unless Claude names it in `document_ids`, and `list_documents` says which document replaced it. No corpus document uses it yet.
    - **Comparing two versions:** `npm run ingest:diff` runs the corpus through the ingest code of another commit (`origin/sandbox` by default) and of the working tree, both on PGlite with the fake embedder, so it touches no environment and spends nothing. Per document it compares pages, parts, paragraphs, chunks and estimated tokens. It lists text the old extraction had and the new one lacks, and text that was extracted but is in no stored chunk; whitespace and chunk boundaries do not count. It exits 1 when either list has an entry or a document has fewer pages. It is a manual check, not a CI gate.
    - **Report:** for each document, its pages, chunks and the Voyage `usage.total_tokens`.
 4. **Retrieval.**
@@ -226,7 +225,6 @@ create table documents (
   sha256 text not null,              -- skip unchanged files
   ingest_version int not null,       -- re-ingest when extraction, chunking or embedding changes (b.1)
   created_at timestamptz not null default now(),             -- 24 h upload expiry
-  supersedes text,                   -- filename of the document this one replaces (0002)
   unique (collection, filename)
 );
 

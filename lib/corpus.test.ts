@@ -31,13 +31,6 @@ describe('corpus', () => {
       expect(manifestSchema.safeParse({ documents: [{ ...entry, filename }], licenceFiles: [] }).success, filename).toBe(false);
   });
 
-  it('rejects a supersedes link that names itself or a document the manifest does not hold', () => {
-    const entry = (filename: string, supersedes?: string) => ({ id: filename[0], title: 'A', filename, kind: 'pdf', sourceUrl: 'https://example.test/a.pdf', licence: 'L', attribution: 'A', sha256: 'a'.repeat(64), supersedes });
-    const valid = (supersedes: string) => manifestSchema.safeParse({ documents: [entry('a.pdf'), entry('b.pdf', supersedes)], licenceFiles: [] }).success;
-    expect(['a.pdf', 'b.pdf', 'c.pdf'].map(valid)).toEqual([true, false, false]);
-    expect(manifestSchema.safeParse({ documents: [entry('a.pdf', 'b.pdf'), entry('b.pdf', 'a.pdf')], licenceFiles: [] }).success).toBe(false);
-  });
-
   it('gives every document a unique id and a file extension that matches its kind', async () => {
     const { documents } = await loadManifest();
     expect(new Set(documents.map(({ id }) => id)).size).toBe(documents.length);

@@ -69,6 +69,14 @@ describe('chunkParts', () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
+  it('looks for a table header once per page, however many paragraphs the page has', () => {
+    const section = { label: 'TABLE 1: FEES', header: 'Transfer Fee' };
+    const rows = Array.from({ length: 20_000 }, (_, i) => ({ ...paragraph('1) a', i + 1), section }));
+    const started = performance.now();
+    chunkParts([{ locator: 'p. 2', paragraphs: rows }]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('never puts a table header from other lines into a text file passage', () => {
     const section = { label: 'TABLE 1: FEES', header: 'Transfer Fee' };
     const rows = Array.from({ length: 6 }, (_, i) => ({ ...paragraph(`${i ? '' : 'TABLE 1: FEES\nTransfer Fee\n'}Row ${i} ${'word '.repeat(120).trim()}`, 1 + i * 4), section }));

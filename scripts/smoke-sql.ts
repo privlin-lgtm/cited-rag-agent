@@ -50,9 +50,6 @@ export const steps: SmokeStep[] = [
     step('ingest: unchanged document is skipped');
     const again = await ingestDocument(db, fakeEmbedder, { collection: COLLECTION, filename: 'smoke.md', kind: 'md', data: bytes(sample) });
     if (again.status !== 'skipped') throw new Error('smoke document was not skipped');
-    step('ingest: the replaced document is recorded without a new ingest');
-    const linked = await ingestDocument(db, fakeEmbedder, { collection: COLLECTION, filename: 'smoke.md', kind: 'md', data: bytes(sample), supersedes: 'older.md' });
-    if (linked.status !== 'skipped') throw new Error('smoke document was ingested again');
   },
   async ({ db, step }) => {
     const [{ id }] = await db.query<{ id: string }>('select id::text as id from documents where collection = $1', [COLLECTION]);

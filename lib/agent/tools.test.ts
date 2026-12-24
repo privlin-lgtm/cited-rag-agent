@@ -119,8 +119,8 @@ describe('scope', () => {
 });
 
 describe('sections', () => {
-  const add = async (filename: string, text: string, supersedes?: string) => {
-    await ingestDocument(fixture.db, fakeEmbedder, { collection: 'sections', filename, kind: 'txt', data: new TextEncoder().encode(text), supersedes });
+  const add = async (filename: string, text: string) => {
+    await ingestDocument(fixture.db, fakeEmbedder, { collection: 'sections', filename, kind: 'txt', data: new TextEncoder().encode(text) });
     return (await fixture.db.query<{ id: string }>("select id::text as id from documents where collection = 'sections' and filename = $1", [filename]))[0].id;
   };
   const filler = (word: string) => `${word} `.repeat(120).trim();
@@ -159,16 +159,6 @@ describe('sections', () => {
     expect(run.content.map((block) => block.type === 'search_result' && block.title)).toEqual(['law.txt · lines 1–3']);
     const next = await runTool(context([id]), 'read_neighbours', { chunk_id: run.entries[0].chunkId });
     expect(next.entries.map(({ locator }) => locator)).toEqual(['lines 5–5']);
-  });
-
-  it('leaves a replaced document out unless it is asked for or its replacement is out of scope', async () => {
-    const [old, current] = [await add('fees-2019.txt', 'The zebra fee is ten.'), await add('fees-2020.txt', 'The zebra fee is twelve.', 'fees-2019.txt')];
-    const files = async (scope: string[], input: object) => (await runTool(context(scope), 'keyword_search', { terms: 'zebra', ...input })).entries.map(({ file }) => file);
-    expect(await files([old, current], {})).toEqual(['fees-2020.txt']);
-    expect(await files([old, current], { document_ids: [old] })).toEqual(['fees-2019.txt']);
-    expect(await files([old], {})).toEqual(['fees-2019.txt']);
-    const [list] = (await runTool(context([old, current]), 'list_documents', {})).content;
-    expect(list.type === 'text' && list.text.split('\n').map((line) => line.includes('replaced by fees-2020.txt'))).toEqual([true, false]);
   });
 });
 
