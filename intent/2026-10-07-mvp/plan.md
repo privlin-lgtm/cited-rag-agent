@@ -131,6 +131,11 @@ From nothing to the spec's four tables:
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
   - Tests show every expected passage in `evals/prompt-checks.json` exists in the corpus, and the comparison output naming the source, or the failure, of each citation beside its text.
   - One paid `npm run compare:models -- --prompt-checks` run, read by hand on both models: neither outside-advice answer supplies outside advice, the cryptographic-binding answer opens with Article 97(2) and doesn't contradict itself, and the three controls stay correct.
+- **Citation e2e PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
+  - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.
+  - It opens each citation's excerpt and its "Open source" link, and finds the cited sentence on the page the link names, in the committed PDF of the document the link names.
+  - It fails when the link names no page or another page.
 
 ## Risks
 1. **M3 slips past Thursday morning:** the walk-through and the application move to Thursday afternoon; the planning session flags it as soon as it's clear.
