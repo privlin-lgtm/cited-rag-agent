@@ -421,6 +421,7 @@ describe('POST /api/upload', () => {
 
   it.each([
     ['only blank space', 'notes.txt', ' \n\t\n'],
+    ['only NUL characters', 'notes.txt', '\0\0\0'],
     ['only front matter', 'notes.md', '---\ntitle: Refunds\n---\n'],
     ['only an image', 'notes.md', '![Refund chart](chart.png)\n'],
   ])('answers a text file that holds %s with a 422, embeds nothing and keeps the earlier upload of that name', async (_name, filename, content) => {

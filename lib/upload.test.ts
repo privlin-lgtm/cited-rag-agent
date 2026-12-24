@@ -49,9 +49,11 @@ describe('prepareUpload', () => {
     expect(error).toMatchObject({ status: 413, message: 'The file is larger than 4 MB.' });
   });
 
-  it('rejects a PDF over 40 pages', async () => {
+  it('rejects a PDF over 40 pages without reading its pages', async () => {
+    vi.mocked(extractText).mockClear();
     const pages = Array.from({ length: 41 }, (_, i) => [`Topic ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} has some text.`]);
-    expect(await rejection(() => prepareUpload('long.pdf', makePdf(pages)))).toMatchObject({ status: 413 });
+    expect(await rejection(() => prepareUpload('long.pdf', makePdf(pages)))).toMatchObject({ status: 413, message: 'The PDF has 41 pages; the limit is 40.' });
+    expect(extractText).not.toHaveBeenCalled();
     expect(await prepareUpload('ok.pdf', makePdf(pages.slice(0, 40)))).toEqual({ filename: 'ok.pdf', kind: 'pdf' });
   });
 
