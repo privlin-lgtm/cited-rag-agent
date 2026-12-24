@@ -109,6 +109,11 @@ jobs:
           DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
           VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
         run: |
+          head=$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "Nothing removed: this run is on $GITHUB_SHA and $GITHUB_REF_NAME is at ${head:-an unknown commit}." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           status=0
           npm run --silent ingest:corpus -- --prune > "$RUNNER_TEMP/prune.txt" || status=$?
           cat "$RUNNER_TEMP/prune.txt"
