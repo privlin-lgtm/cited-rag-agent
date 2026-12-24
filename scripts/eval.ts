@@ -10,10 +10,10 @@ import { allPassagesFound, docRecall, firstMatchRank, isExactCode, loadQuestions
 import { INGEST_VERSION } from '../lib/ingest';
 import { keywordSearch, semanticSearch, type Hit } from '../lib/search';
 
-const K = 10;
-const DEPTH = 20;
+export const K = 10;
+export const DEPTH = 20;
 const TOP = 3;
-const RRF_K = 60;
+export const RRF_K = 60;
 const thresholdUrl = new URL('../evals/threshold.json', import.meta.url);
 export const TRACE_DIR = new URL('../evals/traces/', import.meta.url);
 
