@@ -150,7 +150,15 @@ it('reads an answer as not found from its first sentence', () => {
     'That question is outside what I can answer here: I only answer from a library of documents.',
   ])
     expect(saysNotFound(text), text).toBe(true);
-  for (const text of ['A sender has 30 minutes to cancel.', 'Under § 1005.33 the sender has 180 days. The documents do not say more.', 'Canberra.', 'Yes, all day. The documents do not say more.', ''])
+  for (const text of [
+    'A sender has 30 minutes to cancel.',
+    'Under § 1005.33 the sender has 180 days. The documents do not say more.',
+    'A consumer has 60 days to report an error under Regulation E. The documents do not cover domestic debit cards.',
+    'Adults should take 600 IU of vitamin D. The documents do not cover this.',
+    'Canberra.',
+    'Yes, all day. The documents do not say more.',
+    '',
+  ])
     expect(saysNotFound(text), text).toBe(false);
 });
 
