@@ -6,7 +6,7 @@ import { handleAsk, handleCleanup, handleDelete, handleDocuments, handleUpload, 
 import type { Embedder } from './embed';
 import { fakeEmbedder } from './fake-embedder';
 import { addCost, addEmbedTokens, clientKey, EMBED_TOKENS_PER_DAY, RESERVE_MICRO_USD, reserveQuestion, reserveUpload } from './limits';
-import type { ExcerptsEvent } from './run-state';
+import type { ExcerptsOnly } from './run-state';
 import { makePdf } from './test-pdf';
 import { ingestUpload } from './upload';
 
@@ -192,14 +192,13 @@ describe('POST /api/ask', () => {
     const embedder = vi.fn(fakeEmbedder);
     const question = 'How many minutes to cancel a remittance transfer?';
     const response = await handleAsk(askRequest({ question }), deps({ queryEmbedder: embedder }));
-    expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toContain('application/x-ndjson');
-    const [step, last, ...rest] = await events(response);
-    expect(rest).toEqual([]);
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('34200');
+    const body = await response.json();
+    expect(body).toMatchObject(spentBudget);
+    const { step, excerpts } = body as ExcerptsOnly;
     expect(step).toMatchObject({ type: 'step', tool: 'search_documents', input: { query: question, k: 3 } });
     expect(step.hits).toHaveLength(3);
-    expect(last).toMatchObject({ type: 'excerpts', ...spentBudget });
-    const { excerpts } = last as unknown as ExcerptsEvent;
     expect(excerpts.map(({ n }) => n)).toEqual([1, 2, 3]);
     expect(excerpts[0]).toMatchObject({ file: 'cancel.md', documentId: fixture.ids['cancel.md'] });
     expect(excerpts[0].blocks).toContainEqual({ text: 'The provider must refund the full amount.', cited: false });
@@ -213,8 +212,8 @@ describe('POST /api/ask', () => {
 
   it('takes the excerpts only from the selected documents once the budget is spent', async () => {
     await addCost(fixture.db, 1, NOW);
-    const lines = await events(await handleAsk(askRequest({ question: 'cancel a remittance transfer', documentIds: [fixture.ids['settlement.md']] }), deps()));
-    expect(new Set((lines[1] as unknown as ExcerptsEvent).excerpts.map(({ file }) => file))).toEqual(new Set(['settlement.md']));
+    const { excerpts }: ExcerptsOnly = await (await handleAsk(askRequest({ question: 'cancel a remittance transfer', documentIds: [fixture.ids['settlement.md']] }), deps())).json();
+    expect(new Set(excerpts.map(({ file }) => file))).toEqual(new Set(['settlement.md']));
   });
 
   it('refuses with the question budget message, and searches nothing, once the embedding allowance is spent too', async () => {
@@ -223,7 +222,7 @@ describe('POST /api/ask', () => {
     const embedder = vi.fn(fakeEmbedder);
     const response = await handleAsk(askRequest({ question: 'Anything?' }), deps({ queryEmbedder: embedder }));
     expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject(spentBudget);
+    expect(await response.json()).toEqual(spentBudget);
     expect(embedder).not.toHaveBeenCalled();
     expect(modelCalls).toHaveLength(0);
     expect(await spent('embed:tokens')).toBe(EMBED_TOKENS_PER_DAY);
@@ -235,25 +234,25 @@ describe('POST /api/ask', () => {
     const key = clientKey(new Headers({ 'x-forwarded-for': IP }), 'ip-secret');
     for (let i = 0; i < 14; i++) await reserveQuestion(fixture.db, key, NOW);
     const ask = () => handleAsk(askRequest({ question: 'Anything?' }), deps({ queryEmbedder: embedder }));
-    expect((await ask()).status).toBe(200);
-    expect((await ask()).status).toBe(429);
+    expect((await (await ask()).json()).excerpts).toHaveLength(3);
+    expect(await (await ask()).json()).toEqual({ error: expect.stringContaining('15 questions an hour'), resetsAt: '2026-10-07T15:00:00.000Z' });
     expect(embedder).toHaveBeenCalledOnce();
   });
 
   it('uses keyword search for the excerpts, and says so in the step and the log, when Voyage fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await addCost(fixture.db, 1, NOW);
-    const lines = await events(await handleAsk(askRequest({ question: 'cancel a remittance transfer' }), deps({ queryEmbedder: () => Promise.reject(new Error('Voyage is down')) })));
-    expect(lines[0]).toMatchObject({ type: 'step', fallback: 'keyword', fallbackReason: 'Voyage is down' });
-    expect(lines[1]).toMatchObject({ type: 'excerpts', excerpts: expect.arrayContaining([expect.objectContaining({ file: 'cancel.md' })]) });
+    const response = await handleAsk(askRequest({ question: 'cancel a remittance transfer' }), deps({ queryEmbedder: () => Promise.reject(new Error('Voyage is down')) }));
+    expect(await response.json()).toMatchObject({ step: { fallback: 'keyword', fallbackReason: 'Voyage is down' }, excerpts: expect.arrayContaining([expect.objectContaining({ file: 'cancel.md' })]) });
     expect(warn).toHaveBeenCalledOnce();
     expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ status: 'excerpts', keywordFallbacks: 1 });
   });
 
   it('calls no model for a question with $0.76 spent, and leaves the window at $0.76', async () => {
     await addCost(fixture.db, 0.76, NOW);
-    const lines = await events(await handleAsk(askRequest({ question: 'Anything?' }), deps()));
-    expect(lines.at(-1)).toMatchObject({ type: 'excerpts', ...spentBudget });
+    const response = await handleAsk(askRequest({ question: 'Anything?' }), deps());
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject(spentBudget);
     expect(modelCalls).toHaveLength(0);
     expect(await spent('anthropic:usd')).toBe(760_000);
   });
@@ -263,10 +262,11 @@ describe('POST /api/ask', () => {
     let open!: () => void;
     gate = new Promise((resolve) => (open = resolve));
     const responses = await Promise.all(Array.from({ length: 10 }, (_, i) => handleAsk(askRequest({ question: 'How long to cancel?' }, `203.0.113.${i + 10}`), deps())));
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 429, 429, 429, 429, 429, 429, 429, 429, 429]);
     expect(await spent('anthropic:usd')).toBe(950_000);
     open();
-    const ends = (await Promise.all(responses.map(events))).map((lines) => lines.at(-1)?.type);
-    expect(ends.sort()).toEqual(['done', ...Array(9).fill('excerpts')]);
+    await events(responses.find(({ status }) => status === 200) as Response);
+    for (const refused of responses.filter(({ status }) => status === 429)) expect((await refused.json()).excerpts).toHaveLength(3);
     expect(modelCalls).toHaveLength(1);
     expect(await spent('anthropic:usd')).toBe(700_000 + 400);
   });

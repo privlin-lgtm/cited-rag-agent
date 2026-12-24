@@ -27,7 +27,7 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
         <div className="mt-3 text-sm">
           <Badge variant="restricted">excerpts, not a written answer</Badge>
           <p className="mt-2">
-            {excerptsOnly.excerpts.length > 0
+            {excerptsOnly.length > 0
               ? 'Claude did not write an answer. The retrieved passages are the closest matches from one search of the documents, word for word. They may not answer your question.'
               : 'Claude did not write an answer, and one search of the documents found no matching passage.'}
           </p>

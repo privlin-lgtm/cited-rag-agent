@@ -73,7 +73,7 @@ describe('AnswerPanel excerpts-only answer', () => {
   const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Thirty minutes.', cited: false }] };
   const answer = (excerpts: Excerpt[]) =>
     renderToStaticMarkup(
-      <AnswerPanel run={{ ...initialRun, steps: [step()], excerptsOnly: { type: 'excerpts', error: 'x', resetsAt: '2026-10-08T00:00:00.000Z', excerpts } }} running={false} problem={problem} />,
+      <AnswerPanel run={{ ...initialRun, steps: [step()], excerptsOnly: excerpts }} running={false} problem={problem} />,
     );
 
   it('is labelled as excerpts in the amber badge, under the limit notice, with no citation count', () => {

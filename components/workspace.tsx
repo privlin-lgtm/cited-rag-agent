@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { DocumentView } from '../lib/documents';
 import { resetSentence, type Notice } from '../lib/notice';
-import { initialRun, reduce, type DoneEvent, type RunState, type WireEvent } from '../lib/run-state';
+import { initialRun, reduce, type DoneEvent, type ExcerptsOnly, type RunState, type WireEvent } from '../lib/run-state';
 import { AnswerPanel } from './answer-panel';
 import { DocumentsPanel } from './documents-panel';
 import { ExcerptsPanel } from './excerpts-panel';
@@ -15,15 +15,11 @@ const MAX_QUESTION = 500;
 const REPO = 'https://github.com/privlin-lgtm/cited-rag-agent';
 const CHAIN = `${REPO}/blob/HEAD/intent/2026-10-07-mvp`;
 
-const withReset = (message: string, resetsAt?: string) => {
-  const at = resetsAt ? new Date(resetsAt) : undefined;
-  return at && !Number.isNaN(at.getTime()) ? `${message} ${resetSentence(at, new Date())}` : message;
-};
-
 const apiError = async (response: Response): Promise<Notice> => {
   const body = (await response.json().catch(() => null)) as { error?: string; resetsAt?: string } | null;
   const message = body?.error ?? `The request failed (HTTP ${response.status}).`;
-  return { message: withReset(message, body?.resetsAt), limit: response.status === 429 };
+  const resetsAt = body?.resetsAt ? new Date(body.resetsAt) : undefined;
+  return { message: resetsAt && !Number.isNaN(resetsAt.getTime()) ? `${message} ${resetSentence(resetsAt, new Date())}` : message, limit: response.status === 429 };
 };
 
 export function Workspace({ env, examples, initialDocuments }: { env: string; examples: string[]; initialDocuments: DocumentView[] }) {
@@ -58,7 +54,11 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question: trimmed, documentIds: everything ? undefined : [...selected] }),
       });
-      if (!response.ok || !response.body) return setProblem(await apiError(response));
+      if (!response.ok || !response.body) {
+        const instead = (await response.clone().json().catch(() => null)) as Partial<ExcerptsOnly> | null;
+        if (instead?.step && instead.excerpts) setRun({ ...initialRun, steps: [instead.step], excerptsOnly: instead.excerpts });
+        return setProblem(await apiError(response));
+      }
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = '';
       for (;;) {
@@ -72,7 +72,6 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
             const event = JSON.parse(line) as WireEvent;
             setRun((state) => reduce(state, event));
             if (event.type === 'done') setLastDone(event);
-            if (event.type === 'excerpts') setProblem({ message: withReset(event.error, event.resetsAt), limit: true });
           }
       }
     } catch (error) {
@@ -106,7 +105,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
     await load();
   };
 
-  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? run.excerptsOnly?.excerpts ?? [];
+  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? run.excerptsOnly ?? [];
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[100rem] flex-col px-4 py-6 sm:px-6">
