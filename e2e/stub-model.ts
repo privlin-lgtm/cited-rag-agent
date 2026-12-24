@@ -11,7 +11,7 @@ const searchResults = ({ messages }: MessageCreateParams) =>
 
 const cite = (results: SearchResultBlockParam[], { file, page, quote }: (typeof cited)[number]) => {
   const title = `${file} · p. ${page}`;
-  const index = results.findIndex((result) => result.title === title && result.content.some(({ text }) => text.includes(quote)));
+  const index = results.findIndex((result) => `${result.title} · `.startsWith(`${title} · `) && result.content.some(({ text }) => text.includes(quote)));
   if (index < 0) throw new Error(`the search did not return "${quote}" from ${title}`);
   const block = results[index].content.findIndex(({ text }) => text.includes(quote));
   return {

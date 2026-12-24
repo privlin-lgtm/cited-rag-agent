@@ -139,6 +139,12 @@ describe('sections', () => {
     expect(both.entries).toHaveLength(3);
   });
 
+  it('finds a later passage of a section by the words of its heading', async () => {
+    const id = await add('law.txt', law);
+    const run = await runTool(context([id]), 'keyword_search', { terms: '"1.1" beta' });
+    expect(run.hits.map(({ locator }) => locator)).toEqual(['lines 5–5']);
+  });
+
   it('reads the next section from read_neighbours', async () => {
     const id = await add('law.txt', law);
     const [first] = await fixture.db.query<{ id: string }>('select id::text as id from chunks where document_id = $1::uuid order by ord limit 1', [id]);

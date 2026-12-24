@@ -28,11 +28,11 @@ export const semanticSearch = async (db: Db, embedding: number[], { k = 5, docum
 export const keywordSearch = async (db: Db, terms: string, { k = 5, documentIds }: SearchOptions): Promise<Hit[]> =>
   documentIds.length
     ? db.query<Hit>(
-        `select c.id::text as id, c.document_id::text as "documentId", d.filename, c.locator, c.content, c.section, c.parent, ts_rank_cd(c.tsv, q)::float8 as score
+        `select c.id::text as id, c.document_id::text as "documentId", d.filename, c.locator, c.content, c.section, c.parent, ts_rank_cd(c.section_tsv, q)::float8 as score
          from chunks c
          join documents d on d.id = c.document_id,
          websearch_to_tsquery('english', $1) q
-         where c.tsv @@ q and d.id::text in (select jsonb_array_elements_text($3::text::jsonb))
+         where c.section_tsv @@ q and d.id::text in (select jsonb_array_elements_text($3::text::jsonb))
          order by score desc, c.id
          limit $2`,
         [terms, k, JSON.stringify(documentIds)],
