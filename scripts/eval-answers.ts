@@ -32,8 +32,8 @@ export const ONE_PASS_PROMPT = SYSTEM_PROMPT.replace(
   'How to work\n- One search has already been run for this question, and its results come before the question. Answer from those results alone. You cannot search again.\n\n',
 ).replace('what the search tools return', 'what the search results say');
 
-const notFoundOpening = /\b(?:documents?|library|passages|sources?)\b.*\b(?:don['’]t|doesn['’]t|do not|does not|no|not|nothing)\b|\b(?:no|none|nothing|not)\b.*\b(?:documents?|library|passages|sources?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\boutside what\b/is;
-const opening = (answer: string) => /^.*?[.!?](?=\s+[^\sa-z]|\s*$)/s.exec(answer)?.[0] ?? answer;
+const notFoundOpening = /\b(?:documents?|library|passages|sources?|results?)\b.*(?:n['’]t|\b(?:not|no|nothing))\b|(?:n['’]t|\b(?:no|none|nothing|not))\b.*\b(?:documents?|library|passages|sources?|results?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\boutside what\b/is;
+const opening = (answer: string) => /^.*?(?<!\b\p{Lu}\.?)[.!?](?=\s+[^\s\p{Ll}]|\s*$)/su.exec(answer)?.[0] ?? answer;
 export const saysNotFound = (answer: string) => notFoundOpening.test(opening(answer));
 
 export const askOnePass = async ({ db, embed, model }: Deps, modelId: PricedModel, scope: string[], question: string, emit: (event: AgentEvent) => void) => {

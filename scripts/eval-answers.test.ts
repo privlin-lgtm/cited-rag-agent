@@ -142,6 +142,10 @@ it('reads an answer as not found from its first sentence', () => {
     'None of the documents cover PSD3.',
     'There is nothing in the documents about fees.',
     'The U.S. documents here do not cover that.',
+    'The U.S. CFPB documents do not cover that.',
+    "The search results don't cover PSD3.",
+    'None of the search results mention PSD3.',
+    "PSD3 isn't covered by these documents.",
     'The documents (v1.2) do not cover that.',
     'That question is outside what I can answer here: I only answer from a library of documents.',
   ])
