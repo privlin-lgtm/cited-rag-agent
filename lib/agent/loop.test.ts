@@ -207,6 +207,15 @@ describe('runAgent', () => {
     expect(ofType(events, 'error')).toMatchObject([{ message: 'the model reached max_tokens before writing an answer', excerpts: [{ n: 1 }] }]);
   });
 
+  it('ends in an error that keeps the passages when the model ends normally with no answer text', async () => {
+    const { model } = scripted((so) =>
+      so.length === 1 ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use') : reply([text(' \n')], 'end_turn'),
+    );
+    const events = await run(model);
+    expect(ofType(events, 'citations')).toEqual([]);
+    expect(ofType(events, 'error')).toMatchObject([{ message: 'the model ended without writing an answer', excerpts: [{ n: 1 }] }]);
+  });
+
   it.each([
     ['a word', 'It is', 'designed to support', 'It is designed to support'],
     ['a colon', 'these categories:', 'knowledge', 'these categories: knowledge'],
@@ -381,6 +390,31 @@ describe('runAgent', () => {
     expect(step.fallback).toBe('keyword');
     expect(step.fallbackReason).toBe('Voyage is down');
     expect(step.hits.length).toBeGreaterThan(0);
+  });
+
+  it('tells the model once per round that keyword search stood in, after every tool result and never inside one', async () => {
+    const failing: Embedder = async () => {
+      throw new Error('Voyage is down');
+    };
+    const { model, calls } = scripted((so) => {
+      if (so.length === 1) return reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' }), toolUse('t2', 'search_documents', { query: 'refund a transfer' })], 'tool_use');
+      if (so.length === 2) return reply([toolUse('t3', 'keyword_search', { terms: 'cancel' })], 'tool_use');
+      return reply([text('Done.')], 'end_turn');
+    });
+    await run(model, { embed: failing });
+    const users = calls[2].messages.filter(({ role }) => role === 'user').map(({ content }) => content as { type: string; text?: string }[]);
+    expect(users[1].map(({ type }) => type)).toEqual(['tool_result', 'tool_result', 'text']);
+    expect(users[1][2].text).toContain('matched words, not meaning');
+    expect(users[1][2].text).not.toContain('Voyage is down');
+    expect(users[2].map(({ type }) => type)).toEqual(['tool_result']);
+    for (const result of toolResults(calls[2]))
+      if (Array.isArray(result.content) && result.content.some(({ type }) => type === 'search_result')) expect(result.content.every(({ type }) => type === 'search_result')).toBe(true);
+  });
+
+  it('sends no such note when the query was embedded', async () => {
+    const { model, calls } = scripted((so) => (so.length === 1 ? reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' })], 'tool_use') : reply([text('Done.')], 'end_turn')));
+    await run(model);
+    expect((calls[1].messages.at(-1)!.content as { type: string }[]).map(({ type }) => type)).toEqual(['tool_result']);
   });
 
   it('cannot be pushed outside its scope by a tool argument, so a citation of what was never sent fails as unchecked', async () => {

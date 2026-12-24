@@ -16,6 +16,7 @@ Revised 2026-12-21 with Claude Sonnet 5.6 (feature 6, feature 10's overshoot bou
 Revised 2026-12-24 with the prompt grounding rules: feature 8 (nothing from outside the documents, binding text first) and feature 11 (the prompt checks).
 Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm run eval:answers`, pass^3, the one-pass mode).
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
+Revised 2026-12-24 with the agent result notes: feature 6 (an empty answer is an error, and the model is told of a keyword fallback).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 
 ## Stack
@@ -93,7 +94,7 @@ Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open so
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
-     - `max_tokens` finishes with the answer marked "cut off" in the header badge, which is then never green, with a line saying it stopped before the end; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
+     - `max_tokens` finishes with the answer marked "cut off" in the header badge, which is then never green, with a line saying it stopped before the end; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far. An `end_turn` with no answer text ends in the same kind of error;
      - `refusal` ends the run with "Claude declined to answer this question" and no citations;
      - anything else throws.
    - **System prompt:**
@@ -101,7 +102,7 @@ Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open so
      - Every factual sentence needs its own citation, summary, closing and repeated sentences included.
      - Refined queries should use the documents' own terms.
      - When the documents don't contain the answer, the agent says so plainly.
-   - **Voyage failure** (b.15): if embedding the query fails, `search_documents` runs keyword search for that call. The step event carries `fallback: "keyword"`, and the timeline labels it "keyword fallback (embeddings unavailable)".
+   - **Voyage failure** (b.15): if embedding the query fails, `search_documents` runs keyword search for that call. The step event carries `fallback: "keyword"`, and the timeline labels it "keyword fallback (embeddings unavailable)". The model gets one text note for that round, after all its tool results, that search matched words and not meaning. The note is never inside a tool result, because the API refuses a tool result that mixes `search_result` with other blocks.
    - **The visitor leaves** (validate E2): when the answer stream is cancelled, the run stops before its next model call and before running any more tools. A model call already in flight finishes, so its cost is recorded from its `usage`; the run then ends without an answer, and the $0.10 hold is released as on every other path. Aborting the call in flight would lose its `usage`, and with it the true-up. On Vercel the run is never told that the visitor left (see feature 10's server log), so it finishes instead: at most six more model calls, in practice the cost of a finished question (about $0.03 to $0.05, measured on Sonnet 5.5).
 7. **Visible steps.** The answer route streams newline-delimited JSON events:
    - `step`: `{ round, reason, tool, input, hits: [{ file, locator, score }], fallback? }`. The `reason` is the progress text Claude returned before the tool call, when there is any.

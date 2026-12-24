@@ -72,6 +72,9 @@ export type AgentDeps = {
   signal: AbortSignal;
 };
 
+const KEYWORD_NOTE =
+  'Note from the app: semantic search was unavailable, so search_documents matched words, not meaning, in this round. It can miss passages that use other words. Before you conclude that the documents do not cover the question, try keyword_search with terms the documents would use.';
+
 type Breakpoint = { cache_control?: SearchResultBlockParam['cache_control'] };
 
 const fallbackExcerpts = (sent: SentResult[], sourceUrlOf: AgentDeps['sourceUrlOf']): Excerpt[] => {
@@ -154,8 +157,8 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
 
     if (message.stop_reason === 'end_turn' || message.stop_reason === 'max_tokens') {
       const blocks = message.content.flatMap((block) => (block.type === 'text' ? [block] : []));
-      if (message.stop_reason === 'max_tokens' && !blocks.some(({ text }) => text.trim())) {
-        emit({ type: 'error', message: 'the model reached max_tokens before writing an answer', excerpts: fallbackExcerpts(sent, deps.sourceUrlOf) });
+      if (!blocks.some(({ text }) => text.trim())) {
+        emit({ type: 'error', message: message.stop_reason === 'max_tokens' ? 'the model reached max_tokens before writing an answer' : 'the model ended without writing an answer', excerpts: fallbackExcerpts(sent, deps.sourceUrlOf) });
         return;
       }
       const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
@@ -196,6 +199,6 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       breakpoints.push(lastBlock);
       if (breakpoints.length > 2) delete breakpoints.shift()?.cache_control;
     }
-    messages.push({ role: 'user', content: toolResults });
+    messages.push({ role: 'user', content: runs.some(({ fallback }) => fallback) ? [...toolResults, { type: 'text', text: KEYWORD_NOTE }] : toolResults });
   }
 };

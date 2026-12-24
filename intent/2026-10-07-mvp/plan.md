@@ -131,6 +131,9 @@ From nothing to the spec's four tables:
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
   - Tests show every expected passage in `evals/prompt-checks.json` exists in the corpus, and the comparison output naming the source, or the failure, of each citation beside its text.
   - One paid `npm run compare:models -- --prompt-checks` run, read by hand on both models: neither outside-advice answer supplies outside advice, the cryptographic-binding answer opens with Article 97(2) and doesn't contradict itself, and the three controls stay correct.
+- **Agent result notes PR:**
+  - Tests show the model told once per round that keyword search stood in, after every tool result and never inside one, and no note when the query was embedded.
+  - A test shows an `end_turn` with no answer text ending in an error that keeps the retrieved passages.
 - **Citation e2e PR:**
   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
   - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.
