@@ -18,10 +18,10 @@ const scoreLabel = (step: StepEvent) => (step.fallback || step.tool === 'keyword
 
 const MAX_HITS = 5;
 
-export const Timeline = ({ steps, running }: { steps: StepEvent[]; running: boolean }) => (
+export const Timeline = ({ steps, running, ended }: { steps: StepEvent[]; running: boolean; ended: boolean }) => (
   <section aria-label="What the agent did" aria-live="polite">
     <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Steps</h2>
-    {steps.length === 0 && !running && <p className="text-sm text-zinc-500">Searches appear here as they happen.</p>}
+    {steps.length === 0 && !running && <p className="text-sm text-zinc-500">{ended ? 'No search ran for this question.' : 'Searches appear here as they happen.'}</p>}
     <ol className="space-y-3">
       {steps.map((step, i) => (
         <li key={i} className="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
