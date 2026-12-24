@@ -11,16 +11,17 @@ const BARE_REPLY = /^\W*(?:yes|no|not exactly|in short|short answer)\W*$/i;
 
 const FINITE =
   /\b(?:is|are|was|were|has|have|must|should|shall|can|could|may|might|will|would|does|do|needs?|requires?|appl(?:y|ies)|means?|allows?|costs?|pays?|gets?|use|keep|enable|avoid|always|never)\b/i;
-const ASIDE = /^(?:(?:and|or)\s+)?(?:or|what|whether|how|when|why|who|for example|such as|including|plus)\b/i;
+const ASIDE = /^(?:(?:and|or)\s+)?(?:or|what|whether|how|when|why|who)\b/i;
 const QUANTITY = /[$€£%]\s?\d|\d\s?%|\b\d+(?:[ -]\w+)?[ -](?:minutes?|hours?|days?|weeks?|months?|years?)\b/i;
-const COMMAND = /^(?!(?:under|in|for|on|if|with|about|to|by|from|at|after|before|during|of|across|between|within)\b)[a-z]+ (?:the|your|a|an|all|any)\b/i;
+const COMMAND = /^(?!(?:plus|including|under|in|for|on|if|with|about|to|by|from|at|after|before|during|of|across|between|within)\b)[a-z]+ (?:the|your|a|an|all|any)\b/i;
+const ONLY = /\bonly\b/i;
 const CLAUSE = /[,;]?\s+(?:but|yet|though|although|however|while|so|because)\s+|\s*;\s*/i;
 const SUBORDINATE = /^(?:although|though|while|because|since|as)\s+(?!you\b|it\b)/i;
 const PHRASE = /\s*[,(—–]\s*|\s+-\s+|\s+and\s+(?!(?:\S+\s+){1,3}documents?\b)/i;
 const CONJUNCTION = /^(?:(?:and|so|but|yet|though|although|however|while)\b,?\s+|(?:because|since|as)\s+(?!you\b|it\b))+/i;
 
 const SOURCE = String.raw`(?:documents?|library|passages?|sources?|texts?|guides?|corpus|(?:search )?results)`;
-const SUBJECT = String.raw`^(?:they|(?:the|these|those|this|neither)\s+(?:(?!(?:that|which|who|says?|states?|is|are|has|have|must|can|may|means?)\b)\S+\s+){0,6}?${SOURCE})(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
+const SUBJECT = String.raw`^(?:(?:the|these|those|this|neither)\s+(?:(?!(?:that|which|who|says?|states?|is|are|has|have|must|can|may|means?)\b)\S+\s+){0,6}?${SOURCE})(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
 const TELL = String.raw`(?:say|state|cover|mention|contain|include|address|answer|give|specify|set|define|formally define|list|name|explain|settle|describe|provide|tell|discuss|show|spell|establish|indicate|compare)(?:e?s)?\b`;
 const LEAD = String.raw`^(?:(?:if|since|because)\s+(?:you|it)\b.*?\s)?`;
 const REPORT = String.raw`(?:answer|say|tell|confirm|find|found|see|compare|guess|estimate|fill|give|provide|describe|use|include|add|cite|draw|drawn|look|search|check|retrieve|retrieved|cover|speculate|help|supply|run|searched|looked|checked)\b`;
@@ -84,15 +85,22 @@ const isClaim = (sentence: string): boolean => {
   if (!/[\p{L}\p{N}]/u.test(text)) return false;
   const label = /^[^.:]{1,60}[.:]\s+/.exec(text)?.[0] ?? '';
   const body = label && (!FINITE.test(label) || /^what\b/i.test(label)) ? text.slice(label.length) : text;
-  const isExempt = (part: string) => NOT_A_CLAIM.some((pattern) => pattern.test(part));
-  const asserts = (part: string) => !ASIDE.test(part) && (FINITE.test(part) || QUANTITY.test(part) || COMMAND.test(part));
+  let documentsNamed = false;
+  const isExempt = (phrase: string) => {
+    if (ONLY.test(phrase) && (QUANTITY.test(phrase) || /\S\s+that\b/i.test(phrase))) return false;
+    const part = documentsNamed ? phrase.replace(/^they\b/i, 'the documents') : phrase;
+    return NOT_A_CLAIM.some((pattern) => pattern.test(part));
+  };
+  const asserts = (part: string) => QUANTITY.test(part) || (!ASIDE.test(part) && (FINITE.test(part) || COMMAND.test(part)));
   return (SUBORDINATE.test(body) ? body.split(/,\s+/) : [body])
     .flatMap((part) => part.split(CLAUSE))
     .filter((clause) => clause.trim() && !EMPTY_SEARCH.test(clause.trim()))
     .some((clause) => {
       const phrases = clause.split(PHRASE).map((phrase) => phrase.replace(CONJUNCTION, '')).filter(Boolean);
       const about = /^(?:if|since) (?:you|it)\b/i.test(phrases[0] ?? '');
-      return !phrases.some(isExempt) || phrases.some((phrase, i) => !isExempt(phrase) && !(i === 0 && about) && asserts(phrase));
+      const exempt = phrases.map(isExempt);
+      documentsNamed ||= exempt.includes(true);
+      return !exempt.includes(true) || phrases.some((phrase, i) => !exempt[i] && !(i === 0 && about) && asserts(phrase));
     });
 };
 
