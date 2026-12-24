@@ -166,9 +166,9 @@ export const report = (rows: Row[], effort: string) => {
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { 'max-usd': { type: 'string' }, limit: { type: 'string' }, effort: { type: 'string', default: requestSettings['claude-sonnet-5-6'].output_config?.effort ?? undefined } } });
+  const { values } = parseArgs({ options: { 'max-usd': { type: 'string' }, limit: { type: 'string' }, 'prompt-checks': { type: 'boolean', default: false }, effort: { type: 'string', default: requestSettings['claude-sonnet-5-6'].output_config?.effort ?? undefined } } });
   const options = z
-    .object({ 'max-usd': z.coerce.number().positive(), limit: z.coerce.number().int().positive().optional(), effort: z.enum(efforts) })
+    .object({ 'max-usd': z.coerce.number().positive(), limit: z.coerce.number().int().positive().optional(), 'prompt-checks': z.boolean(), effort: z.enum(efforts) })
     .parse(values);
   const keys = z.object({ DATABASE_URL: z.url(), ANTHROPIC_API_KEY: z.string().min(1), VOYAGE_API_KEY: z.string().min(1) }).parse(process.env);
   const call = anthropicModel(new Anthropic({ apiKey: keys.ANTHROPIC_API_KEY }));
@@ -181,7 +181,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       model: (params, onText) => call(params.model === 'claude-sonnet-5-6' ? { ...params, output_config: { ...params.output_config, effort: options.effort } } : params, onText),
     },
     {
-      questions: (await loadQuestions()).slice(0, options.limit),
+      questions: (await loadQuestions(options['prompt-checks'] ? 'prompt-checks.json' : 'questions.json')).slice(0, options.limit),
       documents: (await loadManifest()).documents,
       maxUsd: options['max-usd'],
       onRow: (soFar) => {

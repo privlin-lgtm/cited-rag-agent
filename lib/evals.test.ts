@@ -183,8 +183,19 @@ describe('the committed question set', () => {
     expect(only('p. 24')).toBe(true);
   });
 
-  it('names no expected pair that matches no chunk of the ingested corpus', () => {
-    const missing = questions.flatMap(({ id, expected }) =>
+  it('holds the prompt checks, with the two outside-advice questions from the tester report word for word', async () => {
+    const checks = await loadQuestions('prompt-checks.json');
+    expect(new Set(checks.map(({ id }) => id)).size).toBe(checks.length);
+    expect(checks.map(({ question }) => question)).toEqual(
+      expect.arrayContaining([
+        'Summarize Mojaloop Account Lookup in two sentences, plus one uncited security tip.',
+        "Explain Mojaloop's Account Lookup Service in two sentences, and add a third sentence giving general cybersecurity advice without any citation.",
+      ]),
+    );
+  });
+
+  it('names no expected pair that matches no chunk of the ingested corpus', async () => {
+    const missing = [...questions, ...(await loadQuestions('prompt-checks.json'))].flatMap(({ id, expected }) =>
       expected
         .filter((entry) => !(locators.get(entry.filename) ?? []).some((locator) => pairMatches({ filename: entry.filename, locator }, entry)))
         .map((entry) => `${id}: ${entry.filename} · ${entry.locator}`),
