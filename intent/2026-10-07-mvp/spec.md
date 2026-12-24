@@ -19,6 +19,7 @@ Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`n
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or protected PDF is refused with a 422).
 Revised 2026-12-24 with the blank text file answer: feature 2 (an md or txt file with no text is refused with a 422, and a PDF's page count is checked first).
+Revised 2026-12-24 with bounded Markdown parsing: feature 3 (heading length in the path).
 
 ## Stack
 - **App:** Next.js 16.5.3 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -56,6 +57,7 @@ Revised 2026-12-24 with the blank text file answer: feature 2 (an md or txt file
    - **Cleanup (ingest version 3):**
      - Markdown lines that hold only an image (also when wrapped in a link) are dropped, and a section left with only headings merges into the next one, as a heading-only section always does.
      - In a Markdown heading path, a heading whose text equals its parent's is not repeated, so the generic transaction patterns page, whose top heading and next heading are both "Generic Transaction Patterns", has body locators such as `§ Generic Transaction Patterns › Payer-Initiated Transaction › …`, not `§ Generic Transaction Patterns › Generic Transaction Patterns › Payer-Initiated Transaction › …`.
+     - A heading is cut to 120 characters in the path, and stays whole in the text. Markdown is parsed in time that grows in line with its size.
      - In a PDF, take the first five and last five non-empty lines of every page, collapse their whitespace and replace each run of digits with `#`. A line found that way on at least a third of the pages, and on at least three, is a running header or footer, and it is dropped wherever it appears on a page, because extraction sometimes puts a header mid-page. (One half of the pages missed PSD2, whose odd and even pages carry two mirrored headers.) Five lines, not three, because the exam procedures PDF has a five-line running header on every page, and a three-line window left its last two lines at the top of passages; the five-line window changes nothing in the CFPB guide and keeps all six PSD2 lines that start "Article 97".
      - Tables stay as extracted; the eval decides whether they need more.
    - **Chunking:** paragraphs are packed into chunks of about 400 estimated tokens, with a ceiling of 600 and an overlap of one paragraph (capped at about 80 tokens). A chunk never crosses a PDF page.
