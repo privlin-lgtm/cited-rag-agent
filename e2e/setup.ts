@@ -27,7 +27,7 @@ export default async function setup(config: FullConfig) {
   const { baseURL } = config.projects[0].use;
   const stops: (() => unknown)[] = [];
   const stop = () => {
-    for (const each of stops.splice(0).reverse()) each();
+    for (const each of stops.reverse()) each();
   };
   if (
     await fetch(baseURL!).then(

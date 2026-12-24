@@ -83,7 +83,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
                   ]
                 : [],
         );
-        const pdfPage = /\.pdf$/i.test(excerpt.file) && excerpt.locator.match(/^p\. (\d+)$/)?.[1];
+        const pdfPage = excerpt.locator.match(/^p\. (\d+)$/)?.[1];
         return (
           <article key={excerpt.chunkId} id={`excerpt-${excerpt.n}`} className="scroll-mt-4 rounded-lg border border-zinc-200 p-3 text-sm target:border-indigo-500 target:ring-2 target:ring-indigo-500/30 dark:border-zinc-800">
             <header className="mb-2 flex flex-wrap items-center gap-2">
@@ -91,7 +91,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
               <span className="min-w-0 break-words font-medium">{excerpt.file}</span>
               <span className="text-zinc-500">{excerpt.locator}</span>
               {excerpt.sourceUrl && (
-                <a className="ml-auto text-xs text-indigo-700 underline underline-offset-2 dark:text-indigo-300" href={pdfPage ? `${excerpt.sourceUrl}#page=${pdfPage}` : excerpt.sourceUrl} target="_blank" rel="noopener noreferrer">
+                <a className="ml-auto text-xs text-indigo-700 underline underline-offset-2 dark:text-indigo-300" href={excerpt.sourceUrl + (pdfPage ? `#page=${pdfPage}` : '')} target="_blank" rel="noopener noreferrer">
                   Open source
                 </a>
               )}
