@@ -78,7 +78,7 @@ Vercel keeps earlier production deployments, so going back is quick. Pick by wha
 1. On the project's overview page in Vercel, choose Instant Rollback on the Production Deployment tile, pick the last good deployment and confirm. Nothing is rebuilt. That deployment runs with the environment variables it was built with, its `ANTHROPIC_MODEL` included.
 2. Check that https://cited-rag-agent.vercel.app/api/health reports `"env":"production"`, then ask one of the example questions.
 3. Take the change out of the code too, or the next release brings it back. Branch from `sandbox`, run `git revert -m 1 <commit>` with the commit that merged the faulty pull request into `sandbox` (not a promotion merge), and send the pull request through `sandbox`, `qa` and `master` as usual.
-4. After a rollback, Vercel stops moving the live address to new deployments automatically. When the next Release run finishes, choose Manage on the same tile and promote the new deployment, which turns that back on. The run's own health check calls the new deployment's URL, so it can pass while the live address still serves the old one.
+4. After a rollback, new pushes to the production branch no longer take over the live address. Vercel's documentation doesn't say whether that also holds for the `vercel deploy --prod` that the Release run uses (unconfirmed). So when the next Release run finishes, look at the Production Deployment tile: if it still shows the rolled-back deployment, choose Manage and promote the new one, which also turns automatic assignment back on. A green run doesn't prove the switch, because its health check calls the new deployment's own URL.
 
 **Only the model is bad: go back to the previous model.**
 
