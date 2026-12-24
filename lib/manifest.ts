@@ -17,9 +17,14 @@ export const manifestSchema = z.object({
         attribution: z.string().min(1),
         sha256,
         note: z.string().min(1).optional(),
+        supersedes: filename.optional(),
       }),
     )
-    .min(1),
+    .min(1)
+    .refine(
+      (documents) => documents.every((document) => !document.supersedes || (document.supersedes !== document.filename && documents.some((other) => other.filename === document.supersedes))),
+      'supersedes must name another document in the manifest',
+    ),
   licenceFiles: z.array(z.object({ filename, sourceUrl: z.url(), sha256 })),
 });
 

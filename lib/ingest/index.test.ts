@@ -46,8 +46,8 @@ describe('ingestDocument', () => {
         estimate = tokens;
       },
     });
-    const stored = await db.query<{ content: string }>('select content from chunks');
-    expect(estimate).toBe(stored.reduce((sum, { content }) => sum + Math.ceil(content.length / 4), 0));
+    const stored = await db.query<{ section: string; content: string }>('select section, content from chunks');
+    expect(estimate).toBe(stored.reduce((sum, { section, content }) => sum + Math.ceil(`${section}\n${content}`.length / 4), 0));
     expect(calls).toBe(1);
 
     calls = 0;
@@ -64,11 +64,29 @@ describe('ingestDocument', () => {
   });
 
   it('numbers chunks 0..n-1 across insert batches', async () => {
-    const paragraphs = Array.from({ length: 130 }, (_, i) => `Paragraph ${i}. ${'word '.repeat(340).trim()}`).join('\n\n');
+    const paragraphs = Array.from({ length: 130 }, (_, i) => `Paragraph ${i}. ${'word '.repeat(170).trim()}`).join('\n\n');
     const report = await ingestDocument(db, counting, { collection: 'corpus', filename: 'long.txt', kind: 'txt', data: bytes(paragraphs) });
     expect(report).toMatchObject({ status: 'ingested', chunks: 130 });
     const ords = (await db.query<{ ord: number }>('select ord from chunks order by id')).map(({ ord }) => ord);
     expect(ords).toEqual(Array.from({ length: 130 }, (_, i) => i));
+  });
+
+  it('embeds each chunk under its section heading and stores the text without it', async () => {
+    const texts: string[] = [];
+    await ingestDocument(db, async (batch, inputType) => (texts.push(...batch), fakeEmbedder(batch, inputType)), input('# Fees\n## Wires\nTen dollars.'));
+    expect(texts).toEqual(['Fees › Wires\n# Fees\n## Wires\nTen dollars.']);
+    expect(await db.query('select section, parent, content from chunks')).toEqual([{ section: 'Fees › Wires', parent: 0, content: '# Fees\n## Wires\nTen dollars.' }]);
+  });
+
+  it('records which document a file replaces, and changes that without a new ingest', async () => {
+    const supersedes = async () => (await db.query<{ supersedes: string | null }>('select supersedes from documents'))[0].supersedes;
+    await ingestDocument(db, counting, input());
+    expect(await supersedes()).toBeNull();
+    expect((await ingestDocument(db, counting, { ...input(), supersedes: 'guide-2019.md' })).status).toBe('skipped');
+    expect(await supersedes()).toBe('guide-2019.md');
+    expect((await ingestDocument(db, counting, input())).status).toBe('skipped');
+    expect(await supersedes()).toBeNull();
+    expect(calls).toBe(1);
   });
 
   it('changes nothing on a second ingest at the same version', async () => {

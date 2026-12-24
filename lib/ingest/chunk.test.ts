@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitSentences } from '../agent/sentences';
 import { loadManifest, readCorpusFile, type ManifestDocument } from '../corpus';
-import { chunkParts, estimateTokens, MAX_TOKENS, TARGET_TOKENS, type Chunk } from './chunk';
+import { chunkParts, estimateTokens, MAX_TOKENS, PARENT_TOKENS, TARGET_TOKENS, type Chunk } from './chunk';
 import { extract, type Paragraph, type Part } from './extract';
 
 const paragraph = (text: string, line = 1): Paragraph => ({ text, lines: [line, line] });
@@ -10,8 +10,10 @@ const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 const numbered = (count: number) =>
   Array.from({ length: count }, (_, i) => paragraph(`Paragraph ${i}. ${'word '.repeat(60).trim()}`, i + 1));
 
+const table = (rows: number) => ['| Fee | Max |', '|---|---|', ...Array.from({ length: rows }, (_, i) => `| Wire number ${i} | up to $${i}.00 for each transfer |`)].join('\n');
+
 describe('chunkParts', () => {
-  it('packs paragraphs to about 400 estimated tokens and never exceeds 600', () => {
+  it('packs paragraphs to about 200 estimated tokens and never exceeds 300', () => {
     const chunks = chunkParts([{ locator: 'p. 1', paragraphs: numbered(40) }]);
     expect(chunks.length).toBeGreaterThan(5);
     for (const { content } of chunks) {
@@ -20,35 +22,30 @@ describe('chunkParts', () => {
     }
   });
 
-  it('starts each chunk with the last paragraph of the one before', () => {
-    const paragraphs = numbered(12);
-    const chunks = chunkParts([{ locator: 'p. 1', paragraphs }]);
-    const lastOfFirst = chunks[0].content.split('\n\n').at(-1);
-    expect(lastOfFirst).toMatch(/^Paragraph \d+\./);
-    expect(chunks[1].content.startsWith(`${lastOfFirst}\n\n`)).toBe(true);
-  });
-
-  it('caps the overlap of a long paragraph at about 80 tokens, keeping whole sentences', () => {
-    const long = Array.from({ length: 8 }, () => sentence).join(' ');
-    const chunks = chunkParts([{ locator: 'p. 1', paragraphs: [paragraph(long), paragraph(long), paragraph(long), paragraph(long), paragraph(long)] }]);
-    const overlap = chunks[1].content.split('\n\n')[0];
-    expect(estimateTokens(overlap)).toBeLessThanOrEqual(80);
-    expect(overlap.endsWith('tau.')).toBe(true);
-    expect(overlap.startsWith('Alpha')).toBe(true);
-  });
-
-  it('never crosses a part, and carries no overlap into the next part', () => {
+  it('never crosses a page, but keeps one parent for a section that runs over it', () => {
+    const section = { label: 'Article 1' };
     const parts: Part[] = [
-      { locator: 'p. 1', paragraphs: [paragraph('First page text.')] },
-      { locator: 'p. 2', paragraphs: [paragraph('Second page text.')] },
+      { locator: 'p. 1', paragraphs: [{ ...paragraph('The rule.'), section }] },
+      { locator: 'p. 2', paragraphs: [{ ...paragraph('The exception.'), section }, { ...paragraph('Another rule.', 2), section: { label: 'Article 2' } }] },
     ];
     expect(chunkParts(parts)).toEqual([
-      { locator: 'p. 1', content: 'First page text.' },
-      { locator: 'p. 2', content: 'Second page text.' },
+      { locator: 'p. 1', content: 'The rule.', section: 'Article 1', parent: 0 },
+      { locator: 'p. 2', content: 'The exception.', section: 'Article 1', parent: 0 },
+      { locator: 'p. 2', content: 'Another rule.', section: 'Article 2', parent: 1 },
     ]);
   });
 
-  it('splits a paragraph over 600 tokens into pieces and keeps every chunk within the ceiling', () => {
+  it('starts a new parent when a section passes 800 tokens, and repeats no text', () => {
+    const section = { label: 'Long' };
+    const paragraphs = numbered(40).map((item) => ({ ...item, section }));
+    const chunks = chunkParts([{ locator: 'p. 1', paragraphs }]);
+    const sizes = Map.groupBy(chunks, ({ parent }) => parent);
+    expect(sizes.size).toBeGreaterThan(1);
+    for (const group of sizes.values()) expect(group.reduce((sum, { content }) => sum + estimateTokens(content), 0)).toBeLessThanOrEqual(PARENT_TOKENS);
+    expect(chunks.map(({ content }) => content).join('\n\n')).toBe(paragraphs.map(({ text }) => text).join('\n\n'));
+  });
+
+  it('splits a paragraph over 300 tokens into pieces and keeps every chunk within the ceiling', () => {
     const huge = Array.from({ length: 40 }, () => sentence).join(' ');
     const unbroken = 'x'.repeat(9000);
     for (const text of [huge, unbroken]) {
@@ -60,17 +57,33 @@ describe('chunkParts', () => {
     expect(joined.length).toBe(9000);
   });
 
-  it('labels plain-text chunks with the line range they cover, overlap included', () => {
-    const paragraphs = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19].map((line) => paragraph(`Line ${line}. ${'word '.repeat(60).trim()}`, line));
-    const chunks = chunkParts([{ locator: null, paragraphs }]);
-    expect(chunks.map(({ locator }) => locator)).toEqual(['lines 1–9', 'lines 9–19']);
+  it('labels plain-text chunks with the line range they cover', () => {
+    const paragraphs = [1, 3, 5, 7].map((line) => paragraph(`Line ${line}. ${'word '.repeat(60).trim()}`, line));
+    expect(chunkParts([{ locator: null, paragraphs }]).map(({ locator }) => locator)).toEqual(['lines 1–3', 'lines 5–7']);
   });
 
-  it('drops the overlap when it would push a chunk past 600 tokens', () => {
-    const big = (label: string) => paragraph(`${label} ${'word '.repeat(470).trim()}`);
-    const chunks = chunkParts([{ locator: 'p. 1', paragraphs: [big('A'), big('B')] }]);
-    expect(chunks.map(({ content }) => content.slice(0, 1))).toEqual(['A', 'B']);
-    for (const { content } of chunks) expect(estimateTokens(content)).toBeLessThanOrEqual(MAX_TOKENS);
+  it('repeats the header of a Markdown table on every chunk of its rows, and cuts only between rows', () => {
+    const chunks = chunkParts([{ locator: '§ Fees', paragraphs: [paragraph(table(60))] }]);
+    expect(chunks.length).toBeGreaterThan(2);
+    for (const { content } of chunks) {
+      expect(content.startsWith('| Fee | Max |\n|---|---|\n| Wire number')).toBe(true);
+      expect(content.split('\n').every((line) => line.endsWith('|'))).toBe(true);
+      expect(estimateTokens(content)).toBeLessThanOrEqual(MAX_TOKENS);
+    }
+    expect(chunks.flatMap(({ content }) => content.split('\n').slice(2)).join('\n')).toBe(table(60).split('\n').slice(2).join('\n'));
+  });
+
+  it('repeats a PDF table header on the later chunks of a page that prints it, and not on a page that does not', () => {
+    const section = { label: 'TABLE 1: FEES', header: 'Example Fee' };
+    const rows = (from: number) => Array.from({ length: 4 }, (_, i) => ({ ...paragraph(`Row ${from + i}. ${'word '.repeat(80).trim()}`, i + 2), section }));
+    const chunks = chunkParts([
+      { locator: 'p. 1', paragraphs: [{ ...paragraph('TABLE 1: FEES\nExample Fee'), section }, ...rows(0)] },
+      { locator: 'p. 2', paragraphs: rows(4) },
+    ]);
+    const headed = (page: string) => chunks.filter(({ locator }) => locator === page).map(({ content }) => content.split('\n').includes('Example Fee'));
+    expect(headed('p. 1').length).toBeGreaterThan(1);
+    expect(headed('p. 1').every(Boolean)).toBe(true);
+    expect(headed('p. 2').some(Boolean)).toBe(false);
   });
 });
 
@@ -87,7 +100,7 @@ describe('chunkParts on the committed corpus', () => {
     );
   }, 180_000);
 
-  it('produces chunks for every document, none over 600 estimated tokens', () => {
+  it('produces chunks for every document, none over 300 estimated tokens', () => {
     expect(chunked).toHaveLength(9);
     for (const { document, chunks } of chunked) {
       expect(chunks.length, document.filename).toBeGreaterThan(0);

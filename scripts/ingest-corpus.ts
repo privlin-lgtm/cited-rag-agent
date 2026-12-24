@@ -9,10 +9,10 @@ export type CorpusReport = { filename: string } & IngestReport;
 
 export const ingestCorpus = async (db: Db, embed: Embedder, onReport?: (report: CorpusReport) => void) => {
   const reports: CorpusReport[] = [];
-  for (const { filename, kind } of (await loadManifest()).documents) {
+  for (const { filename, kind, supersedes } of (await loadManifest()).documents) {
     const report = {
       filename,
-      ...(await ingestDocument(db, embed, { collection: 'corpus', filename, kind, data: await readCorpusFile(filename) })),
+      ...(await ingestDocument(db, embed, { collection: 'corpus', filename, kind, data: await readCorpusFile(filename), supersedes })),
     };
     reports.push(report);
     onReport?.(report);

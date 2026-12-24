@@ -59,7 +59,7 @@ describe('diffIngest', { timeout: 60_000 }, () => {
 
   it('reports a repeated sentence lost in chunking although a chunk overlap repeats another copy', async () => {
     const fee = 'The sender must pay the fee.';
-    const filler = (word: string) => `The ${word} rule applies to every transfer. `.repeat(36).trim();
+    const filler = (word: string) => Array.from({ length: 36 }, (_, i) => `The ${word} rule ${i} applies to every transfer.`).join(' ');
     const source: Source = { filename: 'fees.txt', kind: 'txt', data: text([filler('first'), fee, filler('second'), filler('third'), `${fee} It is due now.`].join('\n\n')) };
     expect((await diffOf(workingTree, source)).lostInChunking).toEqual([]);
     const chunks = await diffOf({ ...edited(without(`${fee} It`)), extract: workingTree.extract }, source);
