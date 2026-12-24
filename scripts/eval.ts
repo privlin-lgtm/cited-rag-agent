@@ -8,7 +8,8 @@ import { createEmbedder, EMBEDDING_MODEL, type Embedder } from '../lib/embed';
 import { orQuery } from '../lib/agent/tools';
 import { allPassagesFound, docRecall, firstMatchRank, isExactCode, loadQuestions, notFoundPasses, rrf, scoreRanks, type Question } from '../lib/evals';
 import { INGEST_VERSION } from '../lib/ingest';
-import { keywordSearch, semanticSearch, type Hit } from '../lib/search';
+import { estimateTokens } from '../lib/ingest/chunk';
+import { keywordSections, semanticSections, wholeSections, type Hit } from '../lib/search';
 
 export const K = 10;
 const DEPTH = 20;
@@ -52,6 +53,7 @@ export type EvalReport = {
   exactCode: Record<Mode, Score> | null;
   suggestedCutoff: number | null;
   tokens: number;
+  sentTokens: number;
   terms?: { semantic: RankScore; keyword: RankScore };
   passages?: { found: number; total: number };
 };
@@ -92,7 +94,7 @@ const traceHits = (hits: Hit[]): TraceHit[] => hits.map(({ id, filename, locator
 
 export const hybridSearch = async (db: Db, embedding: number[], question: string, documentIds: string[]) => {
   const options = { k: DEPTH, documentIds };
-  const [semantic, keyword] = await Promise.all([semanticSearch(db, embedding, options), keywordSearch(db, orQuery(question), options)]);
+  const [semantic, keyword] = await Promise.all([semanticSections(db, embedding, options), keywordSections(db, orQuery(question), options)]);
   return { keyword, rrf: rrf([semantic, keyword], RRF_K) };
 };
 
@@ -111,9 +113,11 @@ export const runEval = async (
     'query',
   );
   const rows: EvalRow[] = [];
+  let sent = 0;
   for (const [i, item] of questions.entries()) {
-    const semantic = await semanticSearch(db, embeddings[i], { k: K, documentIds });
+    const semantic = await semanticSections(db, embeddings[i], { k: K, documentIds });
     const ranked: Record<Mode, Hit[]> = { semantic, ...(await hybridSearch(db, embeddings[i], item.question, documentIds)) };
+    sent += (await wholeSections(db, semantic.slice(0, 5))).reduce((sum, { content }) => sum + estimateTokens(content), 0);
     const notCovered = 'notCovered' in item ? item.notCovered : null;
     const modes = Object.fromEntries(
       MODES.map((mode) => {
@@ -123,7 +127,7 @@ export const runEval = async (
     ) as Record<Mode, ModeResult>;
     const terms = 'keywordTerms' in item ? item.keywordTerms : undefined;
     const passages = 'passages' in item ? item.passages : undefined;
-    const termHits = terms ? await keywordSearch(db, terms, { k: K, documentIds }) : null;
+    const termHits = terms ? await keywordSections(db, terms, { k: K, documentIds }) : null;
     rows.push({
       id: item.id,
       question: item.question,
@@ -153,6 +157,7 @@ export const runEval = async (
     exactCode: exact.length ? scoreModes(exact) : null,
     suggestedCutoff: found.length ? Math.min(...found) : null,
     tokens,
+    sentTokens: Math.round(sent / questions.length),
     ...(withTerms.length
       ? { terms: { semantic: scoreRanks(withTerms.map(({ modes }) => modes.semantic.rank)), keyword: scoreRanks(withTerms.map(({ terms }) => terms!.rank)) } }
       : {}),
@@ -227,6 +232,7 @@ const extraLines = ({ terms, passages }: EvalReport) => [
   ...(passages ? [`All passages in semantic top 5: ${share(passages.found, passages.total)}`] : []),
 ];
 const notFoundLine = ({ notFound }: Verdict) => (notFound.total ? [`not found      ${share(notFound.passed, notFound.total)} (${cutoffText(notFound)})`] : []);
+const sentText = ({ sentTokens }: EvalReport) => `Text sent to the model by one search (top 5, whole sections): about ${sentTokens} tokens on average`;
 const depthText = `Semantic as the app runs it (k=${K}); keyword and RRF from the top ${DEPTH} of each search, RRF k=${RRF_K}; ranks scored over the top ${K}. Hit@5 and not-found thresholds apply to semantic.`;
 
 export const consoleText = (report: EvalReport, result: Verdict) =>
@@ -244,6 +250,7 @@ export const consoleText = (report: EvalReport, result: Verdict) =>
     '',
     ...(extraLines(report).length ? [...extraLines(report), ''] : []),
     ...notFoundLine(result),
+    sentText(report),
     `Voyage tokens  ${report.tokens}`,
     depthText,
     result.text,
@@ -261,6 +268,8 @@ export const markdown = (report: EvalReport, result: Verdict) =>
     '',
     ...extraLines(report).flatMap((line) => [line, '']),
     ...(result.notFound.total ? [`Not found: ${share(result.notFound.passed, result.notFound.total)} (${cutoffText(result.notFound)})`, ''] : []),
+    `${sentText(report)}.`,
+    '',
     `Voyage tokens: ${report.tokens}. ${depthText}`,
     '',
     result.text.replaceAll('\n', '<br>'),

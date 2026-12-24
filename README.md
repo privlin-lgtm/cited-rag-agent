@@ -138,9 +138,16 @@ First run of the 43-question set, in the evals workflow on a fresh database, 29 
 |---|---|---|---|---|---|
 | 28/33 | 30/33 | 32/33 | 0.894 | 0.914 | 6/10 at a top score below 0.460 |
 
+The 46-question set in the same workflow, 24 Dec 2026, before and after section-based passages (36 answerable, 10 not covered):
+
+| Passages | hit@1 | hit@3 | hit@5 | MRR (top 10) | doc recall@5 | not found |
+|---|---|---|---|---|---|---|
+| About 400 tokens, by page | 30/36 | 32/36 | 35/36 | 0.882 | 0.907 | 6/10 |
+| By section | 33/36 | 34/36 | 34/36 | 0.935 | 0.958 | 6/10 |
+
 All five off-topic questions pass the not-found rule. Four of the five near misses fail it, because their wording sits close to real passages; a score cutoff alone does not catch them.
 
-The check fails when semantic hit@5 falls below 31 of 33, or the not-found passes below 5 of 10 ([evals/threshold.json](evals/threshold.json), one question under the run above). Before 29 Nov it failed below 12 of 14, one question under the first 14-question run. [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 179,000 Voyage tokens (178,185 to ingest the corpus and 850 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
+The check fails when semantic hit@5 falls below 33 of 36, or the not-found passes below 5 of 10 ([evals/threshold.json](evals/threshold.json), one question under the last run above). Before 24 Dec it failed below 31 of 33, and before 29 Nov below 12 of 14. [The evals workflow](.github/workflows/evals.yml) ingests the corpus into a fresh pgvector service, so it tests ingest as well as search, and runs on pull requests that touch ingest, search, the agent, the corpus or the eval set. One run spends about 185,000 Voyage tokens (184,252 to ingest the corpus and 903 for the questions), which is free inside Voyage's 200M free tokens, and makes no Anthropic calls.
 
 `npm run eval:answers -- --max-usd 8` scores the answers instead of the search. It asks each question three times through the app's agent loop and three times in one pass (one hybrid search, then one answer call), and reports how many questions pass all three times, with the cost of each mode. It makes paid Anthropic calls, so it runs by hand and not in CI. It has not had its first full run yet.
 

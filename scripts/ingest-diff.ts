@@ -8,7 +8,7 @@ import { loadManifest, readCorpusFile } from '../lib/corpus';
 import { pgliteDb, type Db } from '../lib/db';
 import { fakeEmbedder } from '../lib/fake-embedder';
 import { INGEST_VERSION, ingestDocument, type IngestInput } from '../lib/ingest';
-import type { Chunk as Passage } from '../lib/ingest/chunk';
+import type { Chunk } from '../lib/ingest/chunk';
 import { extract } from '../lib/ingest/extract';
 import { migrate } from './migrate';
 
@@ -17,6 +17,7 @@ const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encodi
 
 export type Pipeline = { version: number; extract: typeof extract; ingestDocument: typeof ingestDocument };
 export type Source = Pick<IngestInput, 'filename' | 'kind' | 'data'>;
+type Passage = Pick<Chunk, 'locator' | 'content'>;
 export type Lost = { locators: string[]; content: string; count: number };
 export type Stages = { pages: number | null; parts: number; paragraphs: number; chunks: number; tokens: number };
 export type DocumentDiff = {

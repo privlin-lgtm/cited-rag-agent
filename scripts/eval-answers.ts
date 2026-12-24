@@ -16,6 +16,7 @@ import { createEmbedder } from '../lib/embed';
 import { loadQuestions, type Question } from '../lib/evals';
 import { usdPerMTok, type PricedModel } from '../lib/pricing';
 import { searched } from '../lib/run-state';
+import { bestPerSection, wholeSections } from '../lib/search';
 import { cell, quantile, recordAgent, recordRun, seconds, usd, type Deps, type Row } from './compare-models';
 import { assertFresh, corpusState, hybridSearch, K } from './eval';
 
@@ -43,7 +44,7 @@ export const saysNotFound = (answer: string) => notFoundOpening.test(opening(ans
 const askOnePass = async ({ db, embed, model }: Deps, modelId: PricedModel, scope: string[], question: string, emit: (event: AgentEvent) => void) => {
   const { embeddings } = await embed([question], 'query');
   const { rrf } = await hybridSearch(db, embeddings[0], question, scope);
-  const found = asRun({ query: question }, rrf.slice(0, K));
+  const found = asRun({ query: question }, await wholeSections(db, bestPerSection(rrf, K)));
   emit({ type: 'step', round: 1, reason: 'one hybrid search', tool: 'hybrid_search', input: found.input, hits: found.hits });
   const message = await model(
     { model: modelId, ...requestSettings[modelId], system: ONE_PASS_PROMPT, messages: [{ role: 'user', content: [...found.content, { type: 'text', text: question }] }] },

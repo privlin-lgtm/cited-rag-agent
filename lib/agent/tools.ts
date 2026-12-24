@@ -3,12 +3,12 @@ import { z } from 'zod';
 import type { Db } from '../db';
 import { titleOf } from '../documents';
 import type { Embedder } from '../embed';
-import { keywordSearch, semanticSearch, type Hit } from '../search';
+import { keywordSections, semanticSections, wholeSections, type Hit, type Passage } from '../search';
 import type { SentResult } from './citations';
 import { splitSentences } from './sentences';
 
 const documentIds = z.array(z.string()).optional().describe('Restrict the search to these document ids from list_documents. Omit to search every document in scope.');
-const k = z.int().min(1).max(10).default(5).describe('How many passages to return, 1 to 10.');
+const k = z.int().min(1).max(10).default(5).describe('How many results to return, 1 to 10. Each result is a section, sent as one or more passages.');
 
 export const inputs = {
   search_documents: z.object({
@@ -23,8 +23,8 @@ export const inputs = {
   }),
   read_neighbours: z.object({
     chunk_id: z.string().regex(/^\d{1,18}$/).describe('The number after "chunk:" in a search result source.'),
-    before: z.int().min(0).max(2).default(1).describe('Passages to read before it, 0 to 2.'),
-    after: z.int().min(0).max(2).default(1).describe('Passages to read after it, 0 to 2.'),
+    before: z.int().min(0).max(2).default(1).describe('Sections to read before it, 0 to 2.'),
+    after: z.int().min(0).max(2).default(1).describe('Sections to read after it, 0 to 2.'),
   }),
   list_documents: z.object({}),
 };
@@ -32,9 +32,9 @@ export const inputs = {
 export type ToolName = keyof typeof inputs;
 
 const descriptions: Record<ToolName, string> = {
-  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best passages with their file and location.',
+  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best matches with their file and location, each with the rest of its section, so that conditions and exceptions stay with their rule.',
   keyword_search: 'Exact-term search over the documents in scope, for section numbers, defined terms and phrases. All plain terms must appear, so send one to three exact terms or a quoted phrase, and write OR between alternatives.',
-  read_neighbours: 'Read the passages just before and after a passage, when a search result is cut off. Pass the chunk id from the result source.',
+  read_neighbours: 'Read the sections just before and after the section a passage belongs to, when a search result is cut off. Pass the chunk id from the result source.',
   list_documents: 'List the documents in scope with their ids, titles and sizes.',
 };
 
@@ -61,20 +61,22 @@ const text = (value: string): TextBlockParam => ({ type: 'text', text: value });
 
 const failed = (input: unknown, message: string): ToolRun => ({ content: [text(message)], entries: [], hits: [], input, isError: true, error: message });
 
-export const asRun = (input: unknown, found: (Omit<Hit, 'score'> & { score: number | null })[], extra: Partial<ToolRun> = {}): ToolRun => {
+const titleFor = ({ filename, locator, section }: Passage) => [filename, locator, ...(section && locator !== `§ ${section}` ? [section] : [])].join(' · ');
+
+export const asRun = (input: unknown, found: Passage[], extra: Partial<ToolRun> = {}): ToolRun => {
   const usable = found.map((hit) => ({ hit, blocks: splitSentences(hit.content) })).filter(({ blocks }) => blocks.length);
   return {
     content: usable.length
       ? usable.map(({ hit, blocks }) => ({
           type: 'search_result' as const,
           source: `chunk:${hit.id}`,
-          title: `${hit.filename} · ${hit.locator}`,
+          title: titleFor(hit),
           content: blocks.map(text),
           citations: { enabled: true },
         }))
       : [text('No matching passages.')],
     entries: usable.map(({ hit, blocks }) => ({ chunkId: hit.id, documentId: hit.documentId, file: hit.filename, locator: hit.locator, score: hit.score, blocks })),
-    hits: usable.map(({ hit }) => ({ file: hit.filename, locator: hit.locator, score: hit.score })),
+    hits: (usable.some(({ hit }) => hit.score !== null) ? usable.filter(({ hit }) => hit.score !== null) : usable).map(({ hit }) => ({ file: hit.filename, locator: hit.locator, score: hit.score })),
     input,
     isError: false,
     ...extra,
@@ -96,7 +98,7 @@ export const runTool = async ({ db, embed, scope }: ToolContext, name: string, r
     const ids = effectiveIds(args.document_ids, scope);
     const input = { ...args, document_ids: args.document_ids?.length ? ids : undefined };
     if (args.document_ids?.length && !ids.length) return failed(input, NOT_IN_SCOPE);
-    if (name === 'keyword_search') return asRun(input, await keywordSearch(db, args.terms ?? '', { k: args.k, documentIds: ids }));
+    if (name === 'keyword_search') return asRun(input, await wholeSections(db, await keywordSections(db, args.terms ?? '', { k: args.k, documentIds: ids })));
     let fallbackReason = '';
     const embedded = await embed([args.query ?? ''], 'query').then(
       (result) => result,
@@ -106,18 +108,20 @@ export const runTool = async ({ db, embed, scope }: ToolContext, name: string, r
       },
     );
     return embedded
-      ? asRun(input, await semanticSearch(db, embedded.embeddings[0], { k: args.k, documentIds: ids }))
-      : asRun(input, await keywordSearch(db, orQuery(args.query ?? ''), { k: args.k, documentIds: ids }), { fallback: 'keyword', fallbackReason });
+      ? asRun(input, await wholeSections(db, await semanticSections(db, embedded.embeddings[0], { k: args.k, documentIds: ids })))
+      : asRun(input, await wholeSections(db, await keywordSections(db, orQuery(args.query ?? ''), { k: args.k, documentIds: ids })), { fallback: 'keyword', fallbackReason });
   }
 
   if (name === 'read_neighbours') {
     const args = parsed.data as { chunk_id: string; before: number; after: number };
     const rows = await db.query<Hit & { ord: number }>(
-      `select c.id::text as id, c.document_id::text as "documentId", d.filename, c.locator, c.content, c.ord
-       from chunks c join documents d on d.id = c.document_id
-       where c.document_id = (select document_id from chunks where id = $1::bigint)
-         and c.ord between (select ord from chunks where id = $1::bigint) - $2::int and (select ord from chunks where id = $1::bigint) + $3::int
-         and c.id <> $1::bigint
+      `with origin as (select document_id, ord, parent from chunks where id = $1::bigint)
+       select c.id::text as id, c.document_id::text as "documentId", d.filename, c.locator, c.content, c.section, c.parent, c.ord
+       from origin o join chunks c on c.document_id = o.document_id join documents d on d.id = c.document_id
+       where case when o.parent is null
+               then c.id <> $1::bigint and c.ord between o.ord - $2::int and o.ord + $3::int
+               else c.parent <> o.parent and c.parent between o.parent - $2::int and o.parent + $3::int
+             end
          and c.document_id::text in (select jsonb_array_elements_text($4::text::jsonb))
        order by c.ord`,
       [args.chunk_id, args.before, args.after, JSON.stringify([...scope])],

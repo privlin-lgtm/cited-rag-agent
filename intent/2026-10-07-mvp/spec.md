@@ -17,6 +17,7 @@ Revised 2026-12-24 with the prompt grounding rules: feature 8 (nothing from outs
 Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm run eval:answers`, pass^3, the one-pass mode).
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
+Revised 2026-12-24 with section chunks (`m8-section-chunks`): features 3, 4, 6 and 11 and the schema (`0002_sections.sql`, ingest version 4, whole-section results).
 Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or protected PDF is refused with a 422).
 
 ## Stack
@@ -56,7 +57,13 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
      - In a Markdown heading path, a heading whose text equals its parent's is not repeated, so the generic transaction patterns page, whose top heading and next heading are both "Generic Transaction Patterns", has body locators such as `§ Generic Transaction Patterns › Payer-Initiated Transaction › …`, not `§ Generic Transaction Patterns › Generic Transaction Patterns › Payer-Initiated Transaction › …`.
      - In a PDF, take the first five and last five non-empty lines of every page, collapse their whitespace and replace each run of digits with `#`. A line found that way on at least a third of the pages, and on at least three, is a running header or footer, and it is dropped wherever it appears on a page, because extraction sometimes puts a header mid-page. (One half of the pages missed PSD2, whose odd and even pages carry two mirrored headers.) Five lines, not three, because the exam procedures PDF has a five-line running header on every page, and a three-line window left its last two lines at the top of passages; the five-line window changes nothing in the CFPB guide and keeps all six PSD2 lines that start "Article 97".
      - Tables stay as extracted; the eval decides whether they need more.
-   - **Chunking:** paragraphs are packed into chunks of about 400 estimated tokens, with a ceiling of 600 and an overlap of one paragraph (capped at about 80 tokens). A chunk never crosses a PDF page.
+   - **Sections (ingest version 4):** every paragraph belongs to the section its last heading opened, across page breaks.
+     - Markdown uses its heading path. PDF and text headings are found by pattern (`lib/ingest/sections.ts`): titles, chapters and articles, `§ N.N` rule headings, "… — 12 CFR …" titles, numbered headings, Roman numerals in sequence, and `TABLE N` captions. A cross-reference, a list item or a contents line is not a heading.
+     - A document with no heading the patterns know has chunks with no section label.
+   - **Chunking:** small chunks are searched, whole sections are read. Paragraphs are packed into chunks of about 200 estimated tokens, with a ceiling of 300 and no overlap. A chunk never crosses a PDF page or a section boundary.
+     - **Parent:** consecutive chunks of one section share a `parent` number, up to 800 estimated tokens; a longer section gets several parents. The parent is a group, not a second copy of the text, so every chunk keeps its own locator and the citation check is unchanged.
+     - **Label:** the section heading (each Markdown heading cut at 120 characters) is stored beside the chunk and put in front of the text that is embedded and keyword-indexed. The stored `content` stays the document's own text.
+     - **Tables:** a table is split between rows. Each later piece of a Markdown table repeats the header rows. A piece of a PDF table repeats the header line only on a page that prints it, so a passage never shows a line its page doesn't have, and a piece of a plain-text table never repeats it.
      - **Token estimate:** `Math.ceil(chars / 4)`. The ceiling sets retrieval granularity, not the embedder's limit (b.7).
      - **Locator:** every chunk has exactly one: `p. N` for PDF, the heading path for Markdown, `lines A–B` for text.
    - **Embedder guard:** `truncation: false` makes an over-length input fail the ingest loudly. Chunks sit far below voyage-4's 32K context, so the guard is the API flag rather than a local count (b.7).
@@ -67,8 +74,9 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
    - **Report:** for each document, its pages, chunks and the Voyage `usage.total_tokens`.
 4. **Retrieval.**
    - **Semantic search:** cosine distance over an HNSW index. It runs in a transaction with `hnsw.iterative_scan = relaxed_order` and re-orders its results (a materialized CTE ordered by `distance + 0`), so a filter to one small, distant document still returns `k` hits, or all its chunks when it has fewer.
-   - **Keyword search:** Postgres full text (`websearch_to_tsquery`) over a generated `tsvector`. It ANDs plain terms, so the tool asks Claude for one to three exact terms or a quoted phrase, and allows `OR` between alternatives.
-   - **Both:** take a required list of document ids, so no caller can search every collection by leaving the list out (an empty list returns no hits without a query), and return chunk ID, document ID, filename, locator, content and score.
+   - **Keyword search:** Postgres full text (`websearch_to_tsquery`) over a generated `tsvector` of the section label and the text. It ANDs plain terms, so the tool asks Claude for one to three exact terms or a quoted phrase, and allows `OR` between alternatives.
+   - **Both:** take a required list of document ids, so no caller can search every collection by leaving the list out (an empty list returns no hits without a query), and return chunk ID, document ID, filename, locator, content, section, parent and score.
+   - **Whole sections:** a search takes five times `k` chunks, keeps the best chunk of each parent, and returns the top `k`. The tools then send every chunk of each parent found, in document order. A chunk ingested before version 4 has no parent and is returned alone, as before.
 5. **Sentence blocks** (b.2). `splitSentences(text)` in `lib/agent/sentences.ts` is pure and deterministic:
    - **Base:** `Intl.Segmenter('en', { granularity: 'sentence' })`.
    - **Rejoin:** a segment is joined to the next when it ends with an abbreviation or citation fragment: `U.S.C.`, `C.F.R.`, `U.S.`, `e.g.`, `i.e.`, `etc.`, `No.`, `Art.`, `para.`, `Inc.`, `Ltd.`, `§`, or a segment that is itself a bare number followed by a period (a list numeral such as `1.`; a sentence that merely ends in a number does not join the next one).
@@ -84,10 +92,10 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
    - **Tools** (b.4):
      - `search_documents(query, k ≤ 10, document_ids?)`: semantic search.
      - `keyword_search(terms, k ≤ 10, document_ids?)`: exact terms such as "§ 1005.33" or "strong customer authentication".
-     - `read_neighbours(chunk_id, before ≤ 2, after ≤ 2)`: for when a passage is cut off.
+     - `read_neighbours(chunk_id, before ≤ 2, after ≤ 2)`: for when a section is cut off. `before` and `after` count parents, or chunks for a document ingested before version 4.
      - `list_documents()`: what is in scope.
    - **Tool results:**
-     - The first three tools return only `search_result` blocks, one per chunk. Each block's `source` is `chunk:<id>`, its title is `<file> · <locator>`, its `content` is the chunk's sentence blocks, and citations are enabled.
+     - The first three tools return only `search_result` blocks, one per chunk. Each block's `source` is `chunk:<id>`, its title is `<file> · <locator> · <section>` (the section is left out when the locator already says it), its `content` is the chunk's sentence blocks, and citations are enabled.
      - `cache_control` goes on the last block of each round's last tool result from round 2 on, and only the two most recent breakpoints stay marked. The first round's results carry none: most questions make two model calls, so nothing would read a breakpoint on the first round, and a cache write costs 1.25× input against 0.1× for a read, which pays only when a next call happens more than about 28% of the time (about 1 in 7 questions makes a third call).
      - An empty result is a plain-text tool result: "No matching passages."
      - `list_documents` returns plain text only. A tool result never mixes `search_result` blocks with text blocks.
@@ -167,13 +175,13 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
       - PDF: the page matches exactly.
       - Markdown: the retrieved heading path equals the expected one or sits under it.
       - Text: the expected entry is a line range, and any retrieved chunk whose range overlaps it matches. Ranges include their end lines, so two neighbouring chunks that share a boundary paragraph both match.
-    - **Hit:** a question is a hit at k when any of the top k chunks from a mode's ranking matches a pair in its expected set. The thresholds use the semantic mode: the `search_documents` query over every corpus document, with no keyword search.
+    - **Hit:** a question is a hit at k when any of the top k chunks from a mode's ranking matches a pair in its expected set. Only the matched chunk of a section counts, not the rest of the section sent with it. The thresholds use the semantic mode: the `search_documents` query over every corpus document, with no keyword search.
     - **Prompt checks:** `evals/prompt-checks.json` holds 6 questions for judging a prompt change by reading the answers: two taken from outside testing, one reworded from it, and three ordinary controls. `npm run compare:models -- --prompt-checks` asks them; `npm run eval` doesn't score them.
     - **Metrics:** `npm run eval` reports hit@1, hit@3 and hit@5, plus MRR over the top 10: the mean of 1 ÷ the rank of the first matching chunk, with 0 for a question with no match in the top 10. Beside semantic search it scores keyword search (the question as OR-ed terms, as the `search_documents` keyword fallback sends it) and their reciprocal rank fusion (k = 60 over the top 20 of each), each with the same hit@k, MRR and doc recall@5. Answerable questions that name a section, rule number or article (`isExactCode` in `lib/evals.ts`) are scored again in their own table. This measures fusion only; the app's search is unchanged.
     - **Document recall and not found:** hit@k and MRR count answerable questions only. Beside them, doc recall@5 is the share of a question's distinct expected files that appear among its top 5 hits, averaged over answerable questions. A not-covered question passes when its top semantic hit scores below the not-found cutoff, or nothing comes back. The cutoff is `notFoundCutoff` in `evals/threshold.json`; without it the eval suggests the lowest top score among answerable questions found in the top 5, and only reports.
-    - **Run:** `npm run eval` first checks that the database holds every manifest document in the corpus collection at the current `INGEST_VERSION` with the manifest's SHA-256, and stops with the mismatch otherwise, so it never scores stale data. It then embeds all questions in one Voyage call and runs semantic search for each with k = 10, then both searches with k = 20 as the keyword and fusion candidates, scoring each mode over its top 10. It prints, for every question, the rank of the first match and its doc recall in each mode with each mode's top 3 hits (or, for a not-covered question, its top semantic score, pass or fail, and the semantic top 3), then the metric tables and the Voyage tokens used, and writes the metric tables, plus each question's result and semantic top 3, as Markdown to the job summary when `GITHUB_STEP_SUMMARY` is set.
-    - **Threshold:** `evals/threshold.json` holds the hit@5 count one question below the first honest run (13 of 14 hits gave 12 of 14), with the date and the commit it came from. `npm run eval` exits non-zero when semantic hit@5, compared as a fraction over the answerable questions, falls below it (re-set on 29 Nov 2026 from the first 43-question run in CI: 32 of 33 hits gave 31 of 33, and 6 of 10 not-found passes at cutoff 0.460 gave 5 of 10), and only reports when the file is absent. When the file also holds `notFoundCutoff`, `notFoundPass` and `notFoundOf`, the eval also exits non-zero when the not-found pass rate, compared as a fraction, falls below `notFoundPass` of `notFoundOf`. The file changes only in a PR that Paul confirms for merge by number, whose body says why; the standing OK for sandbox merges does not cover it.
-    - **Answer evals:** `npm run eval:answers` asks each question three times in two modes: `agent` (the app's own loop) and `one-pass` (the RRF fusion above, top 10 passages, then one answer call with no tools). One-pass is measured here only; the app doesn't use it.
+    - **Run:** `npm run eval` first checks that the database holds every manifest document in the corpus collection at the current `INGEST_VERSION` with the manifest's SHA-256, and stops with the mismatch otherwise, so it never scores stale data. It then embeds all questions in one Voyage call and runs semantic search for each with k = 10, then both searches with k = 20 as the keyword and fusion candidates, scoring each mode over its top 10. It prints, for every question, the rank of the first match and its doc recall in each mode with each mode's top 3 hits (or, for a not-covered question, its top semantic score, pass or fail, and the semantic top 3), then the metric tables, the average estimated tokens one search sends to the model, and the Voyage tokens used, and writes the metric tables, plus each question's result and semantic top 3, as Markdown to the job summary when `GITHUB_STEP_SUMMARY` is set.
+    - **Threshold:** `evals/threshold.json` holds the hit@5 count one question below the first honest run (13 of 14 hits gave 12 of 14), with the date and the commit it came from. `npm run eval` exits non-zero when semantic hit@5, compared as a fraction over the answerable questions, falls below it (re-set on 29 Nov 2026 from the first 43-question run in CI: 32 of 33 hits gave 31 of 33, and 6 of 10 not-found passes at cutoff 0.460 gave 5 of 10; re-set on 24 Dec 2026 from the first CI run on section chunks, 46 questions: 34 of 36 hits gave 33 of 36, and not found stayed 5 of 10 at 0.460), and only reports when the file is absent. When the file also holds `notFoundCutoff`, `notFoundPass` and `notFoundOf`, the eval also exits non-zero when the not-found pass rate, compared as a fraction, falls below `notFoundPass` of `notFoundOf`. The file changes only in a PR that Paul confirms for merge by number, whose body says why; the standing OK for sandbox merges does not cover it.
+    - **Answer evals:** `npm run eval:answers` asks each question three times in two modes: `agent` (the app's own loop) and `one-pass` (the RRF fusion above, the whole sections of its top 10, then one answer call with no tools). One-pass is measured here only; the app doesn't use it.
       - **Pass:** the run is complete, every citation passes the citation check, which only accepts passages that run retrieved. An answerable question also needs at least one search and one citation to an expected page. A not-covered question needs a first sentence that says the documents don't cover it; it may cite related background. That is a wording rule, so the report lists each failing answer in full. Counted again on 24 Dec 2026 after the last change to the rule: on the 92 answers of the 22 Dec 2026 comparison it matched all 20 not-covered answers and 3 of the 72 others. Those answers, all from the agent loop, were also used to write the rule, and they are not in the repository.
       - **Report:** pass^3 (the questions whose three answers all pass), the pass rate, answerable questions with no search, cost per answer and per passing answer, and time, for each mode; the questions the agent passes and one pass doesn't; a sample of passing answers to read by hand, because the checks can't see an answer that cites the right page and misreads it; the passing answers that open by saying something is missing; the first sentence of every not-covered answer that passed; and every failing answer.
       - **Cost:** it spends Anthropic money, so it is run by hand after Paul approves the cost, never in CI, and needs `--max-usd`. It sets no threshold.
@@ -236,13 +244,18 @@ create table chunks (
   document_id uuid not null references documents (id) on delete cascade,
   ord int not null,                  -- neighbour reads
   locator text not null,             -- 'p. 12', '§ Transfers › Phases', 'lines 40–58'
-  content text not null,             -- what is embedded, cited and checked against
+  content text not null,             -- what is cited and checked against; embedded after its section label
   embedding vector(1024) not null,
-  tsv tsvector generated always as (to_tsvector('english', content)) stored,
+  tsv tsvector generated always as (to_tsvector('english', content)) stored,   -- unused since 0002, kept for a rollback
+  section text,                      -- heading label, null when none was found (0002)
+  parent int,                        -- groups the chunks of one section (0002)
+  section_tsv tsvector generated always as (to_tsvector('english', coalesce(section, '') || ' ' || content)) stored,   -- (0002)
   unique (document_id, ord)
 );
 create index on chunks using hnsw (embedding vector_cosine_ops);
 create index on chunks using gin (tsv);
+create index on chunks (document_id, parent);
+create index on chunks using gin (section_tsv);
 
 create table usage_windows (
   bucket text not null,              -- 'ask:ip:<hash>', 'upload:ip:<hash>', 'anthropic:usd', 'embed:tokens'
@@ -251,7 +264,7 @@ create table usage_windows (
   primary key (bucket, window_start)
 );
 ```
-- `0001_init.sql` holds everything except `schema_migrations`.
+- `0001_init.sql` holds everything except `schema_migrations` and what is marked 0002 above, which `0002_sections.sql` adds.
 - `scripts/migrate.ts` creates `schema_migrations` if it's missing, then applies each pending `db/migrations/*.sql` file in name order, each in one transaction together with its `schema_migrations` row.
 - `chunks.tokens` from the first draft is dropped (d): the ingest report takes its numbers from Voyage's `usage`.
 - Corpus titles, source URLs and licences live in `corpus/manifest.json`, not in the database. Agent runs are not stored.

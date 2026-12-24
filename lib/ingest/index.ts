@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '../db';
 import type { Embedder } from '../embed';
-import { chunkParts, estimateTokens } from './chunk';
+import { chunkParts, embeddingText, estimateTokens } from './chunk';
 import { extract, type Kind } from './extract';
 
-export const INGEST_VERSION = 3;
+export const INGEST_VERSION = 4;
 const INSERT_BATCH = 100;
 
 export type IngestInput = { collection: string; filename: string; kind: Kind; data: Uint8Array; beforeEmbed?: (estimatedTokens: number) => Promise<void> };
@@ -29,11 +29,9 @@ export const ingestDocument = async (
   const { pages, parts } = await extract(kind, data);
   const chunks = chunkParts(parts);
   if (!chunks.length) throw new Error(`${filename} has no extractable text`);
-  await beforeEmbed?.(chunks.reduce((sum, { content }) => sum + estimateTokens(content), 0));
-  const { embeddings, tokens } = await embed(
-    chunks.map(({ content }) => content),
-    'document',
-  );
+  const texts = chunks.map(embeddingText);
+  await beforeEmbed?.(texts.reduce((sum, text) => sum + estimateTokens(text), 0));
+  const { embeddings, tokens } = await embed(texts, 'document');
   if (embeddings.length !== chunks.length) throw new Error(`${filename}: ${embeddings.length} embeddings for ${chunks.length} chunks`);
 
   await db.transaction(async (tx) => {
@@ -44,16 +42,18 @@ export const ingestDocument = async (
     );
     for (let i = 0; i < chunks.length; i += INSERT_BATCH)
       await tx.query(
-        `insert into chunks (document_id, ord, locator, content, embedding)
-         select $1::uuid, (r->>'ord')::int, r->>'locator', r->>'content', (r->>'embedding')::vector
+        `insert into chunks (document_id, ord, locator, section, parent, content, embedding)
+         select $1::uuid, (r->>'ord')::int, r->>'locator', r->>'section', (r->>'parent')::int, r->>'content', (r->>'embedding')::vector
          from jsonb_array_elements($2::text::jsonb) with ordinality as t(r, i)
          order by i`,
         [
           id,
           JSON.stringify(
-            chunks.slice(i, i + INSERT_BATCH).map(({ locator, content }, offset) => ({
+            chunks.slice(i, i + INSERT_BATCH).map(({ locator, content, section, parent }, offset) => ({
               ord: i + offset,
               locator,
+              section,
+              parent,
               content,
               embedding: `[${embeddings[i + offset].join(',')}]`,
             })),

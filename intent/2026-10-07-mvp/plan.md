@@ -140,6 +140,13 @@ From nothing to the spec's four tables:
   - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.
   - It opens each citation's excerpt and its "Open source" link, and finds the cited sentence on the page the link names, in the committed PDF of the document the link names.
   - It fails when the link names no page or another page.
+- **Section chunks PR (`m8-section-chunks`):**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI, and `npm run e2e` passes.
+  - `npm run ingest:diff` against `sandbox` reports 0 lost text and the same page counts for all nine documents.
+  - Tests show the 117 PSD2 articles as sections in order, hand-picked paragraphs of the CFPB guide, the exam procedures, Regulation E and PSD2 in their sections, no chunk over 300 estimated tokens or across a page or section, and no parent over 800.
+  - Tests show a search returning a section once, whole and in order, each chunk with its own locator, and a document ingested before version 4 answering as before.
+  - `npm run smoke:sql` passes against a throwaway Postgres 18 with pgvector.
+  - The evals workflow passes on the new passages, and `evals/threshold.json` is set again from that run. Paul confirms the merge by PR number.
 
 ## Risks
 1. **M3 slips past Thursday morning:** the walk-through and the application move to Thursday afternoon; the planning session flags it as soon as it's clear.

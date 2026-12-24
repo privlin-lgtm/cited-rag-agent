@@ -29,6 +29,9 @@ const pdfPages = Array.from({ length: 6 }, (_, i) => [
   'Requirements',
   `GUIDE HEADER v 1.0 page ${i + 1}`,
   ...Array.from({ length: 8 }, (_, j) => `Line ${j} of ${String.fromCharCode(97 + i).repeat(5)} says that a sender may cancel a transfer.`),
+  `${i + 1}.1 Topic ${String.fromCharCode(97 + i).repeat(3)}`,
+  `Senders of ${String.fromCharCode(97 + i).repeat(3)} have rights.`,
+  ...(i === 2 ? ['TABLE 1: FEES', 'Transfer Fee', ...Array.from({ length: 40 }, (_, row) => `Wire ${row} to a bank abroad $${row}.00`)] : []),
   `Footer ${String.fromCharCode(97 + i).repeat(4)} note.`,
 ]);
 
@@ -41,7 +44,7 @@ it('changes only together with INGEST_VERSION when extraction, chunking or sente
   ];
   const output = JSON.stringify({ chunks, blocks: chunks.map(({ content }) => splitSentences(content)) });
   expect({ version: INGEST_VERSION, hash: createHash('sha256').update(output).digest('hex') }).toEqual({
-    version: 3,
-    hash: 'c816d5e51aadcb8389296132ae2673e43293ab73dce395c72e825ccafe3ca2bd',
+    version: 4,
+    hash: 'a33a9a12e73fc232d2d83ff493af30b5a01042692f74156c4e5ec9ac1925bd01',
   });
 });

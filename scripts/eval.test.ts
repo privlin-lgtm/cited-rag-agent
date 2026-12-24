@@ -21,9 +21,9 @@ const words = (prefix: string) => [1, 2, 3, 4, 5].map((i) => `${prefix}${i}`).jo
 const sha = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 
 const files = {
-  'rules.pdf': { kind: 'pdf' as const, data: makePdf([[words('pa')], [words('pb')], [words('pc')]]) },
+  'rules.pdf': { kind: 'pdf' as const, data: makePdf([['1.1 Scope', `Rule ${words('pa')}`], ['1.2 Rights', `Rule ${words('pb')}`], ['1.3 Fees', `Rule ${words('pc')}`]]) },
   'phases.md': { kind: 'md' as const, data: bytes(`# Transfers\n## Phases\n${words('ma')}\n\n## Quotes\n${words('mb')}`) },
-  'rule.txt': { kind: 'txt' as const, data: bytes([1, 2, 3].map((n) => `${words(`t${'abc'[n - 1]}`)} `.repeat(30).trim()).join('\n\n')) },
+  'rule.txt': { kind: 'txt' as const, data: bytes([1, 2, 3].map((n) => `§ 1005.3${n} Rule\nThe ${`${words(`t${'abc'[n - 1]}`)} `.repeat(30).trim()}`).join('\n\n')) },
 };
 const documents = Object.entries(files).map(([filename, { data }]) => ({ filename, sha256: sha(data) }));
 const question = (id: string, text: string, ...expected: [string, string][]): Question => ({
@@ -52,7 +52,7 @@ describe('runEval ranks a question by the matching rule of the document type', (
     const chunkLocators = await db.query<{ locator: string }>(
       "select c.locator from chunks c join documents d on d.id = c.document_id where d.filename = 'rule.txt' order by c.ord",
     );
-    expect(chunkLocators.map(({ locator }) => locator)).toEqual(['lines 1–3', 'lines 5–5']);
+    expect(chunkLocators.map(({ locator }) => locator)).toEqual(['lines 1–2', 'lines 4–5', 'lines 7–8']);
 
     const { rows } = await runEval(
       db,
@@ -62,7 +62,7 @@ describe('runEval ranks a question by the matching rule of the document type', (
         question('pdf-neighbour', `${words('pb')} pa1`, ['rules.pdf', 'p. 1']),
         question('md-child-of-expected', words('ma'), ['phases.md', '§ Transfers']),
         question('md-sibling', words('ma'), ['phases.md', '§ Transfers › Quotes']),
-        question('txt-overlap', words('tc'), ['rule.txt', 'lines 4–6']),
+        question('txt-overlap', words('tc'), ['rule.txt', 'lines 6–7']),
         question('txt-no-overlap', words('tc'), ['rule.txt', 'lines 1–1']),
         question('miss', words('pb'), ['rules.pdf', 'p. 99']),
       ],
@@ -134,7 +134,7 @@ describe('runEval ranks a question by the matching rule of the document type', (
     expect(report.tokens).toBe(Math.ceil(words('pa').length / 4) + Math.ceil(words('pb').length / 4));
     expect(report.rows[0].modes.semantic.top).toHaveLength(3);
     expect(report.rows[0].modes.semantic.top[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1' });
-    expect(report.rows[0].modes.semantic.top[0].score).toBeCloseTo(1, 5);
+    expect(report.rows[0].modes.semantic.top[0].score).toBeGreaterThan(report.rows[0].modes.semantic.top[1].score);
   });
 });
 
@@ -231,11 +231,11 @@ describe('the trace', () => {
     const [exact, outside] = entries;
     expect(exact.modes.semantic.length).toBeGreaterThan(3);
     expect(exact.modes.semantic.length).toBeLessThanOrEqual(10);
-    expect(exact.modes.semantic[0]).toEqual({ chunkId: expect.stringMatching(/^\d+$/), filename: 'rules.pdf', locator: 'p. 1', score: report.rows[0].topScore, text: words('pa') });
-    expect(exact.modes.keyword[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1', text: words('pa') });
+    expect(exact.modes.semantic[0]).toEqual({ chunkId: expect.stringMatching(/^\d+$/), filename: 'rules.pdf', locator: 'p. 1', score: report.rows[0].topScore, text: `1.1 Scope\nRule ${words('pa')}` });
+    expect(exact.modes.keyword[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1', text: `1.1 Scope\nRule ${words('pa')}` });
     expect(exact.modes.rrf[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1' });
     expect(exact.terms!.terms).toBe('pa1');
-    expect(exact.terms!.hits[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1', text: words('pa') });
+    expect(exact.terms!.hits[0]).toMatchObject({ filename: 'rules.pdf', locator: 'p. 1', text: `1.1 Scope\nRule ${words('pa')}` });
     expect(outside).not.toHaveProperty('terms');
     const chunkIds = await db.query<{ id: string }>('select id::text as id from chunks');
     expect(chunkIds.map(({ id }) => id)).toEqual(expect.arrayContaining(exact.modes.semantic.map(({ chunkId }) => chunkId)));
@@ -317,7 +317,7 @@ describe('the stale-data check', () => {
 
 describe('the threshold exit code', () => {
   const report = (hit5: number, total: number, rows: EvalRow[] = [], suggestedCutoff: number | null = null) =>
-    ({ rows, scores: { semantic: score(hit5, total), keyword: score(total, total), rrf: score(total, total) }, exactCode: null, suggestedCutoff, tokens: 0 }) satisfies EvalReport;
+    ({ rows, scores: { semantic: score(hit5, total), keyword: score(total, total), rrf: score(total, total) }, exactCode: null, suggestedCutoff, tokens: 0, sentTokens: 0 }) satisfies EvalReport;
   const score = (hit5: number, total: number) => ({ total, hit1: 0, hit3: 0, hit5, mrr: 0, docRecall: 0 });
   const empty = { rank: null, docRecall: null, top: [] };
   const outside = (id: string, topScore: number | null): EvalRow => ({ id, question: id, notCovered: 'out-of-corpus', exactCode: false, topScore, modes: { semantic: empty, keyword: empty, rrf: empty } });
@@ -383,7 +383,7 @@ describe('the committed threshold file', () => {
 });
 
 describe('the report', () => {
-  const hit = { id: '1', documentId: 'd', filename: 'a.pdf', locator: 'p. 1', content: 'x', score: 0.5 };
+  const hit = { id: '1', documentId: 'd', filename: 'a.pdf', locator: 'p. 1', content: 'x', section: null, parent: null, score: 0.5 };
   const result = (rank: number | null, top = rank ? [hit] : []) => ({ rank, docRecall: rank ? 1 : 0, top });
   const none = { rank: null, docRecall: null, top: [hit] };
   const score = (hit1: number, mrr: number, docRecall: number, total = 2) => ({ total, hit1, hit3: hit1, hit5: hit1, mrr, docRecall });
@@ -397,6 +397,7 @@ describe('the report', () => {
     exactCode: { semantic: score(0, 0, 0, 1), keyword: score(1, 1, 1, 1), rrf: score(1, 1, 1, 1) },
     suggestedCutoff: 0.5,
     tokens: 42,
+    sentTokens: 900,
   };
   const verdictResult = { code: 0, text: 'verdict line\nsecond line', notFound: { passed: 0, total: 1, cutoff: 0.5, source: 'suggested' as const } };
 
@@ -414,6 +415,7 @@ describe('the report', () => {
     expect(text).toMatch(/hit@1\s+0\/1 \(0%\)\s+1\/1 \(100%\)\s+1\/1 \(100%\)/);
     expect(text).toMatch(/not found\s+0\/1 \(0%\) \(top score < 0\.500, suggested cutoff\)/);
     expect(text).toMatch(/Voyage tokens\s+42/);
+    expect(text).toContain('about 900 tokens on average');
     expect(text.endsWith('verdict line\nsecond line')).toBe(true);
   });
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Embedder } from '../embed';
 import { fakeEmbedder } from '../fake-embedder';
+import { ingestDocument } from '../ingest';
 import { splitSentences } from './sentences';
 import { setup, type Fixture } from './test-setup';
 import { runTool, tools, type ToolContext } from './tools';
@@ -114,6 +115,50 @@ describe('scope', () => {
     expect(block.text).toContain(fixture.ids['cancel.md']);
     expect(block.text).not.toContain(fixture.ids['settlement.md']);
     expect(await runTool(context([]), 'list_documents', {})).toMatchObject({ content: [{ type: 'text', text: 'No documents are in scope.' }] });
+  });
+});
+
+describe('sections', () => {
+  const add = async (filename: string, text: string) => {
+    await ingestDocument(fixture.db, fakeEmbedder, { collection: 'sections', filename, kind: 'txt', data: new TextEncoder().encode(text) });
+    return (await fixture.db.query<{ id: string }>("select id::text as id from documents where collection = 'sections' and filename = $1", [filename]))[0].id;
+  };
+  const filler = (word: string) => `${word} `.repeat(120).trim();
+  const law = `§ 1.1 Refunds\n\n(a) Zebra refunds are due. ${filler('alpha')}\n\n(b) Except when the zebra left. ${filler('beta')}\n\n§ 1.2 Records\n\nKeep zebra papers. ${filler('gamma')}`;
+
+  it('sends the whole section of a hit once, in order, scoring only the passage that matched', async () => {
+    const id = await add('law.txt', law);
+    const run = await runTool(context([id]), 'keyword_search', { terms: 'zebra refunds' });
+    expect(run.entries.map(({ locator }) => locator)).toEqual(['lines 1–3', 'lines 5–5']);
+    expect(run.entries.map(({ score }) => score === null)).toEqual([false, true]);
+    expect(run.hits).toHaveLength(1);
+    expect(run.content.map((block) => block.type === 'search_result' && block.title)).toEqual(['law.txt · lines 1–3 · § 1.1 Refunds', 'law.txt · lines 5–5 · § 1.1 Refunds']);
+    const both = await runTool(context([id]), 'keyword_search', { terms: 'zebra', k: 2 });
+    expect(both.hits).toHaveLength(2);
+    expect(new Set(both.entries.map(({ chunkId }) => chunkId)).size).toBe(both.entries.length);
+    expect(both.entries).toHaveLength(3);
+  });
+
+  it('finds a later passage of a section by the words of its heading', async () => {
+    const id = await add('law.txt', law);
+    const run = await runTool(context([id]), 'keyword_search', { terms: '"1.1" beta' });
+    expect(run.hits.map(({ locator }) => locator)).toEqual(['lines 5–5']);
+  });
+
+  it('reads the next section from read_neighbours', async () => {
+    const id = await add('law.txt', law);
+    const [first] = await fixture.db.query<{ id: string }>('select id::text as id from chunks where document_id = $1::uuid order by ord limit 1', [id]);
+    const run = await runTool(context([id]), 'read_neighbours', { chunk_id: first.id });
+    expect(run.entries.map(({ blocks }) => blocks[0])).toEqual(['§ 1.2 Records']);
+  });
+
+  it('still reads and searches passages stored before sections existed', async () => {
+    const id = await add('law.txt', law);
+    await fixture.db.query('update chunks set parent = null, section = null where document_id = $1::uuid', [id]);
+    const run = await runTool(context([id]), 'keyword_search', { terms: 'zebra refunds' });
+    expect(run.content.map((block) => block.type === 'search_result' && block.title)).toEqual(['law.txt · lines 1–3']);
+    const next = await runTool(context([id]), 'read_neighbours', { chunk_id: run.entries[0].chunkId });
+    expect(next.entries.map(({ locator }) => locator)).toEqual(['lines 5–5']);
   });
 });
 

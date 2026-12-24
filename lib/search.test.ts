@@ -3,7 +3,7 @@ import { migrate } from '../scripts/migrate';
 import { pgliteDb, type Db } from './db';
 import { fakeEmbedder, fakeVector } from './fake-embedder';
 import { ingestDocument } from './ingest';
-import { keywordSearch, SEMANTIC_SQL, semanticSearch } from './search';
+import { bestPerSection, keywordSearch, SEMANTIC_SQL, semanticSearch, type Hit } from './search';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -142,5 +142,14 @@ describe('keywordSearch', () => {
   it('lets OR join alternatives', async () => {
     const hits = await keywordSearch(db, '"strong customer authentication" OR settlement', { documentIds: everything() });
     expect(new Set(hits.map(({ filename }) => filename))).toEqual(new Set(['sca.md', 'settlement.md']));
+  });
+});
+
+describe('bestPerSection', () => {
+  it('keeps the first hit of each section and every hit that has none', () => {
+    const hit = (id: string, documentId: string, parent: number | null): Hit => ({ id, documentId, parent, filename: 'a.md', locator: 'p. 1', content: '', section: null, score: 1 });
+    const hits = [hit('1', 'a', 0), hit('2', 'a', 0), hit('3', 'b', 0), hit('4', 'c', null), hit('5', 'c', null), hit('6', 'a', 1)];
+    expect(bestPerSection(hits, 10).map(({ id }) => id)).toEqual(['1', '3', '4', '5', '6']);
+    expect(bestPerSection(hits, 2).map(({ id }) => id)).toEqual(['1', '3']);
   });
 });
