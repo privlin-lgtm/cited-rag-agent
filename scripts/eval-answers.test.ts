@@ -154,6 +154,8 @@ it('reads an answer as not found from its first sentence', () => {
     '**PSD3**\n\nThe documents do not cover PSD3.',
     '## PSD3\n\nThe documents do not cover PSD3.',
     '**The documents do not cover PSD3**\n\nPSD2 is the closest match.',
+    'I can only answer from these documents. They say nothing about PSD3.',
+    'I answer only from the documents in this library, so I left the forecast out.',
     'That question is outside what I can answer here: I only answer from a library of documents.',
   ])
     expect(saysNotFound(text), text).toBe(true);

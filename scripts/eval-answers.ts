@@ -32,7 +32,7 @@ export const ONE_PASS_PROMPT = SYSTEM_PROMPT.replace(
   'How to work\n- One search has already been run for this question, and its results come before the question. Answer from those results alone. You cannot search again.\n\n',
 ).replace('what the search tools return', 'what the search results say');
 
-const notFoundOpening = /\b(?:documents?|library|passages|sources?|results?)\b.*(?:n['’]t|\b(?:not|no|nothing))\b|(?:n['’]t|\b(?:no|none|nothing|not))\b.*\b(?:documents?|library|passages|sources?|results?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\boutside what\b/is;
+const notFoundOpening = /\b(?:documents?|library|passages|sources?|results?)\b.*(?:n['’]t|\b(?:not|no|nothing))\b|(?:n['’]t|\b(?:no|none|nothing|not))\b.*\b(?:documents?|library|passages|sources?|results?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\bI (?:can )?(?:only answer|answer only) from\b|\boutside what\b/is;
 const opening = (answer: string) => {
   const sentences = splitSentences(answer);
   const end = sentences.findIndex((sentence) => !/^(?:#.*|\*\*[^*]*[^*.!?]\*\*:?)$/.test(sentence));
