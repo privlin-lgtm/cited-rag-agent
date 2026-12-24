@@ -244,9 +244,9 @@ describe("AnswerPanel formatting of the model's text", () => {
 });
 
 describe('Timeline with no steps', () => {
-  const timeline = (running: boolean, ended: boolean) => renderToStaticMarkup(<Timeline steps={[]} running={running} ended={ended} />);
+  const timeline = (running: boolean, answered: boolean) => renderToStaticMarkup(<Timeline steps={[]} running={running} answered={answered} />);
 
-  it('says that no search ran once the run has ended, and not before', () => {
+  it('says that no search ran once an answer arrived, and not before', () => {
     expect(timeline(false, true)).toContain('No search ran for this question.');
     expect(timeline(false, false)).toContain('Searches appear here as they happen.');
     expect(timeline(true, false)).not.toMatch(/No search ran|Searches appear/);
@@ -254,7 +254,7 @@ describe('Timeline with no steps', () => {
 });
 
 describe('Timeline score labels', () => {
-  const timeline = (steps: StepEvent[]) => renderToStaticMarkup(<Timeline steps={steps} running={false} ended={false} />);
+  const timeline = (steps: StepEvent[]) => renderToStaticMarkup(<Timeline steps={steps} running={false} answered={false} />);
 
   it('labels search_documents scores as similarity and keyword scores as keyword rank', () => {
     expect(timeline([step()]).replace(/<[^>]*>/g, '')).toContain('p. 1 similarity 0.612');
