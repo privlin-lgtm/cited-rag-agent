@@ -87,12 +87,12 @@ From nothing to the spec's four tables:
 - **M3:**
   - Citation-check tests pass on valid citations across two rounds (a global index), and fail on an out-of-range index, an altered sentence, and a chunk from outside the run. Every failure shows as unchecked.
   - Loop tests cover `refusal`, `max_tokens` and the forced final call with `tool_choice: none`.
-  - Limit tests: the 16th question in an hour gets a 429 with its reset time, and a question after the daily budget is spent is refused.
+  - Limit tests: the 16th question in an hour gets a 429 with its reset time, and a question after the daily budget is spent makes no model call (it was refused until 2026-12-24; since then it gets excerpts, spec feature 10).
   - On the Sandbox preview, each of the four example questions gives at least one checked citation and none unchecked, and the steps stream live.
   - A small PDF upload is answerable, and the cleanup job removes it.
 - **First cut:** Paul's walk-through on the preview with the real corpus. Measured cost and latency per question replace the spec's estimates.
 - **Fix PR:**
-  - Tests show the budget reservation (one of ten simultaneous questions starts with $0.85 spent, and the window holds exactly the actual cost after every kind of run), the upload cap and the per-batch debit, the cross-site guard on each write route, and one log line per run.
+  - Tests show the budget reservation (one of ten simultaneous questions starts with $0.85 spent, or $0.70 since the hold became $0.25 on 2026-12-24, and the window holds exactly the actual cost after every kind of run), the upload cap and the per-batch debit, the cross-site guard on each write route, and one log line per run.
   - On the preview, `/api/health` reports Sandbox, a foreign `Origin` and `Sec-Fetch-Site: cross-site` get 403, a 500 KB text upload gets a 413, and the Mojaloop example shows rendered Markdown, labelled scores, the status line and a checked citation with no console error or 404.
 - **Polish PR:**
   - Tests show the answer header and markers for checked, unchecked and absent citations, a declined answer with no badge, and no `<sup>` text left on any Mojaloop line.

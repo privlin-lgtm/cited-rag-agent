@@ -16,6 +16,7 @@ export type DoneEvent = {
 export type CitationsEvent = {
   type: 'citations';
   status: 'complete' | 'cut_off' | 'declined';
+  stopped?: 'spending';
   segments: { text: string; refs: number[] }[];
   results: CitationCheck[];
   excerpts: Excerpt[];
@@ -25,7 +26,9 @@ export type ErrorEvent = { type: 'error'; message: string; excerpts: Excerpt[] }
 
 export type WireEvent = StepEvent | { type: 'answer'; text: string } | CitationsEvent | ErrorEvent | DoneEvent;
 
-export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; done?: DoneEvent };
+export type ExcerptsOnly = { step: StepEvent; excerpts: Excerpt[] };
+
+export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; excerptsOnly?: Excerpt[]; done?: DoneEvent };
 
 export const initialRun: RunState = { steps: [], pending: '' };
 
@@ -56,7 +59,7 @@ export const verdict = (citations: CitationsEvent, steps: StepEvent[]): Verdict 
   const checked = checkedCount(citations);
   const cutOff = citations.status === 'cut_off';
   const unsearched = !searched(steps);
-  const uncited = uncitedEnds(citations.segments, cutOff);
+  const uncited = uncitedEnds(citations.segments, cutOff && !citations.stopped);
   const label = [
     ...(cutOff ? ['cut off'] : []),
     ...(unsearched ? ['answered without searching'] : []),

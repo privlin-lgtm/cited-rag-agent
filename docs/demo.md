@@ -38,7 +38,7 @@ The numbers below were measured on 21 October 2026. The cancellation question co
 
 - **Why not LangChain or another framework?** README, "Decisions": the hand-written agent loop.
 - **Why pgvector rather than a vector database?** README, "Decisions": one database for vectors and rows.
-- **What is the $0.10 hold?** README, "Decisions": a cost budget, not a question cap; and "Limits and cost".
+- **What is the $0.25 hold?** README, "Decisions": a cost budget, not a question cap; and "Limits and cost".
 - **What about prompt injection?** README, "The agent loop": document text is data, and a hostile document cannot forge a checked citation.
 - **What happens when Voyage is down?** README, "Decisions": degrade, don't fail; the search falls back to keywords and the step says so.
 

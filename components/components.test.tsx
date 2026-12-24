@@ -68,6 +68,42 @@ describe('AnswerPanel problems and errors', () => {
   });
 });
 
+describe('AnswerPanel excerpts-only answer', () => {
+  const problem: Notice = { message: "The demo's question budget for today is used up. You can try again at 02:00.", limit: true };
+  const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Thirty minutes.', cited: false }] };
+  const answer = (excerpts: Excerpt[]) =>
+    renderToStaticMarkup(
+      <AnswerPanel run={{ ...initialRun, steps: [step()], excerptsOnly: excerpts }} running={false} problem={problem} />,
+    );
+
+  it('is labelled as excerpts in the amber badge, under the limit notice, with no citation count', () => {
+    const html = answer([excerpt]);
+    expect(html).toContain('You can try again at 02:00.');
+    expect(html).toContain('>excerpts, not a written answer<');
+    expect(html).toContain('They may not answer your question.');
+    expect(html).toContain('amber');
+    expect(html).not.toMatch(/green|emerald|citations? checked|no citations|bg-red-50/);
+  });
+
+  it('says so when the search found nothing', () => {
+    expect(answer([])).toContain('found no matching passage');
+    expect(answer([])).not.toContain('closest matches');
+  });
+
+  it('says no passage was retrieved, not the idle hint, when there is neither an answer nor a passage', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[]} noAnswer />);
+    expect(html).toContain('No passage was retrieved.');
+    expect(html).not.toContain('appear here');
+  });
+
+  it('shows whole passages with nothing highlighted, under a heading that says no answer was generated', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt]} noAnswer />);
+    expect(html).toContain('Retrieved passages (no answer generated)');
+    expect(html).toContain('Thirty minutes.');
+    expect(html).not.toContain('<mark');
+  });
+});
+
 describe('DocumentsPanel upload notice', () => {
   const panel = (uploadError: Notice) =>
     renderToStaticMarkup(<DocumentsPanel documents={[]} selected={new Set()} onToggle={() => {}} onToggleAll={() => {}} onUpload={() => {}} onDelete={() => {}} uploading={false} uploadError={uploadError} />);
@@ -88,8 +124,8 @@ describe('AnswerPanel citation header and markers', () => {
   const NOT_CHECKED = 'This answer has no checked citation. Treat it as unverified.';
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const failed: CitationCheck = { ok: false, reason: 'text' };
-  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete', steps = [step()]) =>
-    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps, citations: { type: 'citations', status, segments, results, excerpts: [] } }} running={false} />);
+  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete', steps = [step()], stopped?: CitationsEvent['stopped']) =>
+    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps, citations: { type: 'citations', status, stopped, segments, results, excerpts: [] } }} running={false} />);
   const badge = (html: string, text: string) => html.match(new RegExp(`<span class="([^"]*)">${text}</span>`))?.[1];
   const count = (html: string, needle: string) => html.split(needle).length - 1;
 
@@ -136,6 +172,13 @@ describe('AnswerPanel citation header and markers', () => {
     const html = answer([], [{ text: 'The documents do not cover this. The', refs: [] }], 'cut_off');
     expect(badge(html, 'cut off · no citations')).toContain('bg-amber-50');
     expect(html).toContain(STOPPED);
+  });
+
+  it('says searching stopped, not the answer, when the question reached its spending limit', () => {
+    const html = answer([checked], [{ text: 'Thirty minutes.', refs: [0] }], 'cut_off', [step()], 'spending');
+    expect(badge(html, 'cut off · 1 of 1 citations checked')).toContain('bg-amber-50');
+    expect(html).toContain('Searching stopped at the spending limit for one question, so this answer may leave parts of the question out.');
+    expect(html).not.toContain(STOPPED);
   });
 
   it("marks the uncited security tip and turns the badge amber (the answer recorded for Yuval's test 6)", () => {

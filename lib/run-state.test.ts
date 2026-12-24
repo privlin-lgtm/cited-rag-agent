@@ -70,6 +70,9 @@ describe('citation display', () => {
     expect(run({})).toEqual(['verified', '1 of 1 citations checked']);
     expect(run({ segments: [cited, uncited] })).toEqual(['warning', '1 of 1 citations checked · 1 sentence without a citation']);
     expect(run({ status: 'cut_off' })).toEqual(['warning', 'cut off · 1 of 1 citations checked']);
+    const unclosed = { text: ' Refunds take 10 days', refs: [] };
+    expect(run({ status: 'cut_off', segments: [cited, unclosed] })).toEqual(['warning', 'cut off · 1 of 1 citations checked']);
+    expect(run({ status: 'cut_off', stopped: 'spending', segments: [cited, unclosed] })).toEqual(['warning', 'cut off · 1 of 1 citations checked · 1 sentence without a citation']);
     expect(run({ status: 'cut_off', segments: [cited, uncited, uncited] })).toEqual(['warning', 'cut off · 1 of 1 citations checked · 2 sentences without a citation']);
     expect(run({ results: [ok, { ok: false, reason: 'text' }] })).toEqual(['warning', '1 of 2 citations checked']);
     expect(run({ results: [{ ok: false, reason: 'text' }], status: 'cut_off' })).toEqual(['failed', 'cut off · 0 of 1 citations checked']);

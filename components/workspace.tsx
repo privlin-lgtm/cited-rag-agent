@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { DocumentView } from '../lib/documents';
 import { resetSentence, type Notice } from '../lib/notice';
-import { initialRun, reduce, type DoneEvent, type RunState, type WireEvent } from '../lib/run-state';
+import { initialRun, reduce, type DoneEvent, type ExcerptsOnly, type RunState, type WireEvent } from '../lib/run-state';
 import { AnswerPanel } from './answer-panel';
 import { DocumentsPanel } from './documents-panel';
 import { ExcerptsPanel } from './excerpts-panel';
@@ -54,7 +54,11 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question: trimmed, documentIds: everything ? undefined : [...selected] }),
       });
-      if (!response.ok || !response.body) return setProblem(await apiError(response));
+      if (!response.ok || !response.body) {
+        const instead = (await response.clone().json().catch(() => null)) as Partial<ExcerptsOnly> | null;
+        if (instead?.step && instead.excerpts) setRun({ ...initialRun, steps: [instead.step], excerptsOnly: instead.excerpts });
+        return setProblem(await apiError(response));
+      }
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = '';
       for (;;) {
@@ -101,7 +105,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
     await load();
   };
 
-  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? [];
+  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? run.excerptsOnly ?? [];
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[100rem] flex-col px-4 py-6 sm:px-6">
@@ -182,7 +186,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
         </div>
 
         <div className="lg:col-start-3 lg:row-start-1">
-          <ExcerptsPanel excerpts={excerpts} noAnswer={!run.citations && Boolean(run.error)} citations={run.citations} />
+          <ExcerptsPanel excerpts={excerpts} noAnswer={!run.citations && Boolean(run.error ?? run.excerptsOnly)} citations={run.citations} />
         </div>
 
         <div className="lg:col-start-1 lg:row-start-1">
@@ -212,7 +216,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
             {lastDone.cacheWriteTokens.toLocaleString('en-US')} write · ${lastDone.costUsd.toFixed(4)} · {(lastDone.latencyMs / 1000).toFixed(1)} s
           </p>
         ) : (
-          <p>No question asked yet.</p>
+          <p>No written answer yet.</p>
         )}
         <p className="mt-1 space-x-4">
           {[
