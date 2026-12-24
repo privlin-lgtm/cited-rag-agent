@@ -55,6 +55,20 @@ it('asks both models every question, swaps who goes first, and scores each answe
   expect(text).toContain('error: Overloaded');
 });
 
+it('names the source, or the failure, of each citation beside the text it belongs to', async () => {
+  const twoCitations: ModelCall = async (params, onText) =>
+    params.messages.length === 1
+      ? model(params, onText)
+      : message([{ type: 'text', text: '30 minutes.', citations: [cite] }, { type: 'text', text: ' In full.', citations: [{ ...cite, search_result_index: 9 }] }, { type: 'text', text: ' Stay safe.', citations: null }], 'end_turn');
+  const [row] = await compare({ db: fixture.db, embed: fakeEmbedder, model: twoCitations }, { questions: questions.slice(0, 1), documents, maxUsd: 1, onRow: () => {} });
+  expect(row.segments).toEqual([
+    { text: '30 minutes.', citations: row.cited },
+    { text: ' In full.', citations: ['failed: index'] },
+    { text: ' Stay safe.', citations: [] },
+  ]);
+  expect(row.cited).toHaveLength(1);
+});
+
 it('counts the searches that fell back to keywords because the embedding failed', async () => {
   const embed = () => Promise.reject(new Error('Voyage is down'));
   const rows = await compare({ db: fixture.db, embed, model }, { questions: questions.slice(0, 1), documents, maxUsd: 1, onRow: () => {} });

@@ -24,6 +24,7 @@ export type Row = TokenCounts & {
   status: 'complete' | 'cut_off' | 'declined' | 'error';
   error: string | null;
   answer: string;
+  segments: { text: string; citations: string[] }[];
   citations: number;
   passed: number;
   rightSource: boolean | null;
@@ -57,6 +58,8 @@ export const recordRun = async (modelId: PricedModel, item: Question, run: (emit
   const results = ended?.results ?? [];
   const shown = new Set(results.flatMap((result) => (result.ok ? [result.excerpt] : [])));
   const passing = (ended?.excerpts ?? []).filter(({ n }) => shown.has(n));
+  const sources = new Map(passing.map(({ n, file, locator }) => [n, `${file} · ${locator}`]));
+  const labels = results.map((result) => (result.ok ? sources.get(result.excerpt)! : `failed: ${result.reason}`));
   const row: Row = {
     id: item.id,
     model: modelId,
@@ -65,10 +68,11 @@ export const recordRun = async (modelId: PricedModel, item: Question, run: (emit
     status: ended?.status ?? 'error',
     error: failure ?? reported?.message ?? null,
     answer: (ended?.segments ?? []).map(({ text }) => text).join(''),
+    segments: (ended?.segments ?? []).map(({ text, refs }) => ({ text, citations: refs.map((ref) => labels[ref]) })),
     citations: results.length,
     passed: results.filter(({ ok }) => ok).length,
     rightSource: 'notCovered' in item ? null : firstMatchRank(passing.map(({ file, locator }) => ({ filename: file, locator })), item.expected) !== null,
-    cited: passing.map(({ file, locator }) => `${file} · ${locator}`),
+    cited: [...sources.values()],
     steps: steps.length,
     blankReasons: steps.filter(({ reason }) => !reason).length,
     keywordFallbacks: steps.filter(({ fallback }) => fallback).length,
@@ -166,9 +170,9 @@ export const report = (rows: Row[], effort: string) => {
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { 'max-usd': { type: 'string' }, limit: { type: 'string' }, effort: { type: 'string', default: requestSettings['claude-sonnet-5-6'].output_config?.effort ?? undefined } } });
+  const { values } = parseArgs({ options: { 'max-usd': { type: 'string' }, limit: { type: 'string' }, 'prompt-checks': { type: 'boolean', default: false }, effort: { type: 'string', default: requestSettings['claude-sonnet-5-6'].output_config?.effort ?? undefined } } });
   const options = z
-    .object({ 'max-usd': z.coerce.number().positive(), limit: z.coerce.number().int().positive().optional(), effort: z.enum(efforts) })
+    .object({ 'max-usd': z.coerce.number().positive(), limit: z.coerce.number().int().positive().optional(), 'prompt-checks': z.boolean(), effort: z.enum(efforts) })
     .parse(values);
   const keys = z.object({ DATABASE_URL: z.url(), ANTHROPIC_API_KEY: z.string().min(1), VOYAGE_API_KEY: z.string().min(1) }).parse(process.env);
   const call = anthropicModel(new Anthropic({ apiKey: keys.ANTHROPIC_API_KEY }));
@@ -181,7 +185,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       model: (params, onText) => call(params.model === 'claude-sonnet-5-6' ? { ...params, output_config: { ...params.output_config, effort: options.effort } } : params, onText),
     },
     {
-      questions: (await loadQuestions()).slice(0, options.limit),
+      questions: (await loadQuestions(options['prompt-checks'] ? 'prompt-checks.json' : 'questions.json')).slice(0, options.limit),
       documents: (await loadManifest()).documents,
       maxUsd: options['max-usd'],
       onRow: (soFar) => {
