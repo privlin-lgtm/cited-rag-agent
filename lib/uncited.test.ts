@@ -25,6 +25,10 @@ describe('uncitedEnds', () => {
     "The documents don't cover this, and when a card is stolen the bank must refund within 10 days.",
     "The documents don't cover this, plus banks must refund within 10 days.",
     "The documents don't cover this, for example banks must refund you.",
+    "The documents don't give a deadline, usually sixty days.",
+    'The library only covers US law, and EU law gives thirteen months.',
+    "Credit cards are not covered by the guide's $50 cap.",
+    "Business accounts are not covered by the guide's refund rule.",
     'The results were a 40% drop in fraud.',
     'The provider says the document does not state its fees.',
     'A search of the account is required before the bank says it found nothing.',
@@ -133,6 +137,9 @@ describe('uncitedEnds', () => {
     'Two fees apply.',
     'The rule has a limit of 30 days.',
     'It depends on where your account is, but most banks refund you.',
+    'It depends on whether you were negligent and the bank always pays first.',
+    'The documents cover both and the EU rule is stricter.',
+    'The answer comes from Regulation E and applies to every bank.',
   ])('still marks "%s" before a cited sentence', (text) => {
     expect(uncited([[`${text} `], ['The provider refunds the fees.', true]])).toEqual([text]);
   });

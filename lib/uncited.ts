@@ -12,7 +12,7 @@ const BARE_REPLY = /^\W*(?:yes|no|not exactly|in short|short answer)\W*$/i;
 const FINITE =
   /\b(?:is|are|was|were|has|have|must|should|shall|can|could|may|might|will|would|does|do|needs?|requires?|appl(?:y|ies)|means?|allows?|costs?|pays?|gets?|use|keep|enable|avoid|always|never)\b/i;
 const ASIDE = /^(?:(?:and|or)\s+)?(?:or|what|whether|how|when|why|who)\b/i;
-const QUANTITY = /[$€£%]\s?\d|\d\s?%|\b\d+(?:[ -]\w+)?[ -](?:minutes?|hours?|days?|weeks?|months?|years?)\b/i;
+const QUANTITY = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundred)(?: \w+)? (?:minutes?|hours?|days?|weeks?|months?|years?|dollars?|euros?|percent)\b|[$€£%]\s?\d|\d\s?%|\b\d+(?:[ -]\w+)?[ -](?:minutes?|hours?|days?|weeks?|months?|years?)\b/i;
 const COMMAND = /^(?!(?:plus|including|under|in|for|on|if|with|about|to|by|from|at|after|before|during|of|across|between|within)\b)[a-z]+ (?:the|your|a|an|all|any)\b/i;
 const ONLY = /\bonly\b/i;
 const CLAUSE = /[,;]?\s+(?:but|yet|though|although|however|while|so|because)\s+|\s*;\s*/i;
@@ -20,7 +20,7 @@ const SUBORDINATE = /^(?:although|though|while|because|since|as)\s+(?!you\b|it\b
 const PHRASE = /\s*[,(—–]\s*|\s+-\s+|\s+and\s+(?!(?:\S+\s+){1,3}documents?\b)/i;
 const CONJUNCTION = /^(?:(?:and|so|but|yet|though|although|however|while)\b,?\s+|(?:because|since|as)\s+(?!you\b|it\b))+/i;
 
-const SOURCE = String.raw`(?:documents?|library|passages?|sources?|texts?|guides?|corpus|(?:search )?results)`;
+const SOURCE = String.raw`(?:documents?|library|passages?|sources?|texts?|guides?|corpus|(?:search )?results)(?!'s)`;
 const SUBJECT = String.raw`^(?:(?:the|these|those|this|neither)\s+(?:(?!(?:that|which|who|says?|states?|is|are|has|have|must|can|may|means?)\b)\S+\s+){0,6}?${SOURCE})(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
 const TELL = String.raw`(?:say|state|cover|mention|contain|include|address|answer|give|specify|set|define|formally define|list|name|explain|settle|describe|provide|tell|discuss|show|spell|establish|indicate|compare)(?:e?s)?\b`;
 const LEAD = String.raw`^(?:(?:if|since|because)\s+(?:you|it)\b.*?\s)?`;
@@ -61,7 +61,7 @@ const COUNTED = String.raw`(?:(?:one|two|three|four|five|six|seven|eight|nine|te
 const SIGNPOSTS = [
   `^(?:there (?:is|are) )?${COUNTED}(?: (?:appl(?:y|ies)|matters?|exists?|follows?|are possible))?(?: here)?$`,
   `^(?:the|this) (?:\\w+ ){0,2}?(?:rule|law|limit|right|deadline) has (?:exceptions|limits|${COUNTED})$`,
-  String.raw`^(?:it|the answer|your options) depends? on (?:where|which|whose|whether|what|how|who)\b.*$`,
+  String.raw`^(?:it|the answer|your options) depends? on (?:where|when|which|whose|whether|what|how|who)\b.*$`,
   `^(?:the|these|this) (?:\\w+ )?${SOURCE} (?:(?:covers?|address(?:es)?|answers?) (?:this|it|both|all (?:of|two|three))|(?:has|have) a section on|gives? a short answer)\\b[^,]*(?:, with some caveats)?$`,
   String.raw`^(?:it|they) covers? (?:both|all) (?:\w+ )?(?:of )?your questions?$`,
   String.raw`^(?:these|the|this) answers? (?:comes? from|covers?)\b.*$`,
@@ -108,7 +108,7 @@ const isSignpost = (sentence: string) => {
   const text = plain(sentence.replace(LINE_MARKER, ''))
     .replace(/[.!]+$/, '')
     .replace(/\s*\([^)]*\)/g, '');
-  return words(text) <= SIGNPOST_WORDS && !QUANTITY.test(text) && !/[,;—–]/.test(text.replace(', with some caveats', '')) && SIGNPOSTS.some((pattern) => pattern.test(text));
+  return words(text) <= SIGNPOST_WORDS && !QUANTITY.test(text) && !/[,;—–]|\b(?:and|or|but|so|since|because|that|if)\b/i.test(text.replace(', with some caveats', '')) && SIGNPOSTS.some((pattern) => pattern.test(text));
 };
 
 const isTitle = (text: string) => /^(?:what|how|when|where|why|who)\b/i.test(text) || !(FINITE.test(text) || QUANTITY.test(text) || COMMAND.test(text));
