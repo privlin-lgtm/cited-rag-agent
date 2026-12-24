@@ -97,8 +97,13 @@ const spacedJoins = [
   [/(\p{Ll}|[)%]|[\p{Script=Latin})%][,;:]|(\p{Script=Latin}{2}|[)%])[.!?])$/u, /^(\d|[$€£§“]|\*\*[\p{Script=Latin}\d$€£§“])/u],
 ];
 const unspacedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
-export const lacksSpace = (before: string, { text, citations }: TextBlock) =>
+const lacksSpace = (before: string, { text, citations }: TextBlock) =>
   Boolean(citations?.length) && !unspacedScript.test(before + text) && spacedJoins.some(([end, start]) => end.test(before) && start.test(text));
+
+export const answerSegments = (blocks: TextBlock[]) => {
+  let next = 0;
+  return blocks.map((block, i) => ({ text: i && lacksSpace(blocks[i - 1].text, block) ? ` ${block.text}` : block.text, refs: (block.citations ?? []).map(() => next++) }));
+};
 
 const reasons = (message: Message, uses: ToolUseBlock[]) => {
   const out: string[] = [];
@@ -155,11 +160,10 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
       }
       const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
       const { results, excerpts } = await checkCitations(deps.db, sent, scope, citations, deps.sourceUrlOf);
-      let next = 0;
       emit({
         type: 'citations',
         status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off',
-        segments: blocks.map((block, i) => ({ text: i && lacksSpace(blocks[i - 1].text, block) ? ` ${block.text}` : block.text, refs: (block.citations ?? []).map(() => next++) })),
+        segments: answerSegments(blocks),
         results,
         excerpts,
       });

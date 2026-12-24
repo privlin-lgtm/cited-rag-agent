@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { checkCitations } from '../lib/agent/citations';
-import { anthropicModel, lacksSpace, requestSettings, type AgentEvent } from '../lib/agent/loop';
+import { anthropicModel, answerSegments, requestSettings, type AgentEvent } from '../lib/agent/loop';
 import { SYSTEM_PROMPT } from '../lib/agent/prompt';
 import { splitSentences } from '../lib/agent/sentences';
 import { asRun } from '../lib/agent/tools';
@@ -57,7 +57,7 @@ const askOnePass = async ({ db, embed, model }: Deps, modelId: PricedModel, scop
   const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
   const sent = found.entries.map((entry, index) => ({ ...entry, index, round: 1 }));
   const { results, excerpts } = await checkCitations(db, sent, new Set(scope), citations, () => null);
-  emit({ type: 'citations', status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off', segments: blocks.map((block, i) => ({ text: i && lacksSpace(blocks[i - 1].text, block) ? ` ${block.text}` : block.text, refs: [] })), results, excerpts });
+  emit({ type: 'citations', status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off', segments: answerSegments(blocks), results, excerpts });
 };
 
 const failReason = (row: Omit<AnswerRow, 'pass'>) =>

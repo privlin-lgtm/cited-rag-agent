@@ -105,7 +105,13 @@ it('fails a wrong page, a citation outside the results, a cut-off answer and an 
 
 it('joins one-pass text as the app does and calls an empty answer an error', async () => {
   const joined = await run((params, onText) => (onePass(params) ? Promise.resolve(message([{ type: 'text', text: 'Yes, all day.', citations: null }, cited('The documents do not say more.', 0)], 'end_turn')) : good(params, onText)), [weather]);
-  expect(joined.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ answer: 'Yes, all day. The documents do not say more.', pass: false });
+  const row = joined.rows.find(({ mode }) => mode === 'one-pass')!;
+  expect(row).toMatchObject({ answer: 'Yes, all day. The documents do not say more.', pass: false });
+  expect(row.segments).toEqual([
+    { text: 'Yes, all day.', citations: [] },
+    { text: ' The documents do not say more.', citations: row.cited },
+  ]);
+  expect(row.cited).toHaveLength(1);
   const empty = await run((params, onText) => (onePass(params) ? Promise.resolve(message([], 'max_tokens')) : good(params, onText)), [cancel]);
   expect(empty.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ status: 'error', error: 'the model wrote no answer', pass: false });
 });

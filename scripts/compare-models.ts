@@ -57,12 +57,9 @@ export const recordRun = async (modelId: PricedModel, item: Question, run: (emit
   const reported = events.find((event) => event.type === 'error');
   const results = ended?.results ?? [];
   const shown = new Set(results.flatMap((result) => (result.ok ? [result.excerpt] : [])));
-  const sourceOf = (result: (typeof results)[number]) => {
-    if (!result.ok) return `failed: ${result.reason}`;
-    const { file, locator } = ended!.excerpts.find(({ n }) => n === result.excerpt)!;
-    return `${file} · ${locator}`;
-  };
   const passing = (ended?.excerpts ?? []).filter(({ n }) => shown.has(n));
+  const sources = new Map(passing.map(({ n, file, locator }) => [n, `${file} · ${locator}`]));
+  const labels = results.map((result) => (result.ok ? sources.get(result.excerpt)! : `failed: ${result.reason}`));
   const row: Row = {
     id: item.id,
     model: modelId,
@@ -71,11 +68,11 @@ export const recordRun = async (modelId: PricedModel, item: Question, run: (emit
     status: ended?.status ?? 'error',
     error: failure ?? reported?.message ?? null,
     answer: (ended?.segments ?? []).map(({ text }) => text).join(''),
-    segments: (ended?.segments ?? []).map(({ text, refs }) => ({ text, citations: refs.map((ref) => sourceOf(results[ref])) })),
+    segments: (ended?.segments ?? []).map(({ text, refs }) => ({ text, citations: refs.map((ref) => labels[ref]) })),
     citations: results.length,
     passed: results.filter(({ ok }) => ok).length,
     rightSource: 'notCovered' in item ? null : firstMatchRank(passing.map(({ file, locator }) => ({ filename: file, locator })), item.expected) !== null,
-    cited: passing.map(({ file, locator }) => `${file} · ${locator}`),
+    cited: [...sources.values()],
     steps: steps.length,
     blankReasons: steps.filter(({ reason }) => !reason).length,
     keywordFallbacks: steps.filter(({ fallback }) => fallback).length,
