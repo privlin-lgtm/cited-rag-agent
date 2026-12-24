@@ -419,6 +419,21 @@ describe('POST /api/upload', () => {
     ]);
   });
 
+  it.each([
+    ['only blank space', 'notes.txt', ' \n\t\n'],
+    ['only NUL characters', 'notes.txt', '\0\0\0'],
+    ['only front matter', 'notes.md', '---\ntitle: Refunds\n---\n'],
+    ['only an image', 'notes.md', '![Refund chart](chart.png)\n'],
+  ])('answers a text file that holds %s with a 422, embeds nothing and keeps the earlier upload of that name', async (_name, filename, content) => {
+    const earlier = await ingestUpload(fixture.db, fakeEmbedder, 'sess1', filename, new TextEncoder().encode('Refunds arrive within 30 days.'));
+    const embedder = vi.fn(fakeEmbedder);
+    const response = await handleUpload(uploadRequest(filename, content), deps({ documentEmbedder: embedder }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'The file has no text to search.' });
+    expect(embedder).not.toHaveBeenCalled();
+    expect(await fixture.db.query("select id::text as id from documents where collection like 'upload:%'")).toEqual([{ id: earlier.id }]);
+  });
+
   it('rejects a missing file, a wrong type, an empty file, a file over 4 MB, a scanned PDF and a PDF over 40 pages', async () => {
     expect((await handleUpload(uploadRequest('notes.md', 'x', 'other'), deps())).status).toBe(400);
     expect((await handleUpload(uploadRequest('malware.exe', 'x'), deps())).status).toBe(400);

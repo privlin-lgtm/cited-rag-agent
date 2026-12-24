@@ -18,6 +18,7 @@ Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm r
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or protected PDF is refused with a 422).
+Revised 2026-12-24 with the blank text file answer: feature 2 (an md or txt file with no text is refused with a 422, and a PDF's page count is checked first).
 
 ## Stack
 - **App:** Next.js 16.5.3 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -44,11 +45,12 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
    - **Refreshing:** `npm run corpus:fetch` downloads every file from its source URL and rewrites the hashes. It builds the pack once and refreshes it later; CI never calls it. A unit test checks every committed file against its manifest hash.
    - **In the UI:** each document's licence and source are shown.
 2. **Upload.**
-   - **Limits:** one md, pdf or txt file at a time, at most 4 MB and 40 pages.
+   - **Limits:** one md, pdf or txt file at a time, at most 4 MB and 40 pages. A PDF's page count is checked before its pages are read.
    - **Token cap:** a file of any kind whose estimated tokens exceed 100,000 is refused with a 413 that names the estimate and the cap. The estimate is the sum of `Math.ceil(chars / 4)` over the chunks, taken after extraction and chunking and before any embedding call. An upload whose estimate would take today's `embed:tokens` past 2M is refused with the reset time (feature 10).
    - **Scope:** the visitor's anonymous session (an httpOnly cookie). Uploads are deleted after 24 hours, and a second upload with the same filename in the same session replaces the first.
    - **Scanned PDFs:** a PDF that yields no text is rejected with a message saying OCR is out of scope.
    - **Unreadable PDFs:** a PDF that `unpdf` cannot open, because it is damaged, incomplete or protected by a password or encryption, is refused with a 422 that says why. Nothing is stored, and an earlier upload of the same filename stays.
+   - **Text files with no text:** an md or txt file that yields no text, because it holds only blank space, front matter or images on lines of their own, is refused with a 422. Nothing is stored, and an earlier upload of the same filename stays.
 3. **Ingest.**
    - **Extraction:** PDFs through `unpdf` `extractText(data, { mergePages: false })`, which returns per-page text and `totalPages`; add `serverExternalPackages: ['unpdf']` only if the bundler needs it. Markdown is split by headings, plain text by paragraphs.
    - **Cleanup (ingest version 3):**
