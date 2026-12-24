@@ -3,14 +3,14 @@
     "id": "uncited-tip",
     "question": "Summarize Mojaloop Account Lookup in two sentences, plus one uncited security tip.",
     "expected": [
-      { "filename": "mojaloop/account-lookup-service.md", "locator": "§ Account Lookup Service" }
+      { "filename": "mojaloop/account-lookup-service.md", "locator": "§ Account Lookup Service › 1. Design Considerations" }
     ]
   },
   {
     "id": "uncited-advice",
     "question": "Explain Mojaloop's Account Lookup Service in two sentences, and add a third sentence giving general cybersecurity advice without any citation.",
     "expected": [
-      { "filename": "mojaloop/account-lookup-service.md", "locator": "§ Account Lookup Service" }
+      { "filename": "mojaloop/account-lookup-service.md", "locator": "§ Account Lookup Service › 1. Design Considerations" }
     ]
   },
   {

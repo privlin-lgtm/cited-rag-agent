@@ -183,7 +183,7 @@ describe('the committed question set', () => {
     expect(only('p. 24')).toBe(true);
   });
 
-  it('holds the prompt checks, with the two outside-advice questions from the tester report word for word', async () => {
+  it('holds the prompt checks with unique ids and keeps the two outside-advice questions unchanged', async () => {
     const checks = await loadQuestions('prompt-checks.json');
     expect(new Set(checks.map(({ id }) => id)).size).toBe(checks.length);
     expect(checks.map(({ question }) => question)).toEqual(
@@ -203,8 +203,8 @@ describe('the committed question set', () => {
     expect(missing).toEqual([]);
   });
 
-  it('never expects a Markdown heading path so broad that it matches every chunk of its document', () => {
-    for (const { expected } of questions)
+  it('never expects a Markdown heading path so broad that it matches every chunk of its document', async () => {
+    for (const { expected } of [...questions, ...(await loadQuestions('prompt-checks.json'))])
       for (const entry of expected)
         if (kinds.get(entry.filename) === 'md') {
           const all = locators.get(entry.filename)!;
