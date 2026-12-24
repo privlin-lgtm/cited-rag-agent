@@ -42,6 +42,17 @@ describe('uncitedEnds', () => {
     'The library covers PSD2, which requires two factors for every payment.',
     '**Use strong unique passwords everywhere**',
     '## Refunds must be paid in three days',
+    '**Report the loss within two business days**',
+    '**Refund deadline: 60 days**',
+    "The documents don't cover this, so contact your bank immediately.",
+    "The documents don't address this directly, but multi-factor authentication reduces account takeover.",
+    "The documents don't say how long, though most banks take a while.",
+    "The documents don't cover that; report the loss to your bank.",
+    "The documents don't cover this and banks typically charge $25.",
+    "The documents don't mention storage, so encrypt card data with AES-256.",
+    "Although the documents don't say, many providers charge a fee.",
+    "The guide doesn't set a deadline because Regulation E sets one.",
+    "The guide doesn't set a limit, only a 30-minute cancellation window.",
   ])('marks %s', (text) => {
     expect(uncited([[text]])).toEqual([text]);
   });
@@ -74,6 +85,11 @@ describe('uncitedEnds', () => {
     'My searches for "PSD3" and "instant payments" found nothing relevant.',
     "**Short answer:** The documents don't say.",
     '## How the lookup is done',
+    "That topic isn't covered in the documents.",
+    'PSD3 is not mentioned in the documents.',
+    'I was unable to find this in the documents.',
+    "However, the documents don't say who pays.",
+    "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
     expect(flagged(text)).toBe(0);
   });

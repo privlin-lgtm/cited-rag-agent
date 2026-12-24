@@ -11,10 +11,15 @@ const BARE_REPLY = /^\W*(?:yes|no|not exactly|in short|short answer)\W*$/i;
 const FINITE =
   /\b(?:is|are|was|were|has|have|must|should|shall|can|could|may|might|will|would|does|do|needs?|requires?|appl(?:y|ies)|means?|allows?|costs?|pays?|gets?|use|keep|enable|avoid|always|never)\b/i;
 const ASIDE = /^(?:(?:and|or)\s+)?(?:or|what|whether|how|when|why|who|for example|such as|including|plus)\b/i;
-const CLAUSE = /\s*[,;(—–]\s*|\s+-\s+|\s+(?:but|yet|though|although|however|while|and|so)\s+/i;
+const QUANTITY = /[$€£%]\s?\d|\d\s?%|\b\d+(?:[ -]\w+)?[ -](?:minutes?|hours?|days?|weeks?|months?|years?)\b/i;
+const COMMAND = /^(?!(?:under|in|for|on|if|with|about|to|by|from|at|after|before|during|of|across|between|within)\b)[a-z]+ (?:the|your|a|an|all|any)\b/i;
+const CLAUSE = /[,;]?\s+(?:but|yet|though|although|however|while|so|because)\s+|\s*;\s*/i;
+const SUBORDINATE = /^(?:although|though|while|because|since|as)\s+(?!you\b|it\b)/i;
+const PHRASE = /\s*[,(—–]\s*|\s+-\s+|\s+and\s+/i;
+const CONJUNCTION = /^(?:(?:and|so|but|yet|though|although|however|while|because|since|as)\b,?\s+(?!you\b|it\b))+/i;
 
 const SOURCE = String.raw`(?:documents?|library|passages?|sources?|texts?|guides?|corpus|(?:search )?results)`;
-const SUBJECT = String.raw`^(?:(?:because|since|as)\s+)?(?:the|these|those|this|neither)\s+(?:\S+\s+){0,3}?${SOURCE}(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
+const SUBJECT = String.raw`^(?:they|(?:the|these|those|this|neither)\s+(?:\S+\s+){0,3}?${SOURCE})(?:\s+(?:here|in scope|in (?:the|this) library|(?:that\s+)?I(?:'ve)?\s+(?:\w+\s+)?(?:found|searched|read|retrieved|checked)))?\s+`;
 const TELL = String.raw`(?:say|state|cover|mention|contain|include|address|answer|give|specify|set|define|formally define|list|name|explain|settle|describe|provide|tell|discuss|show|spell|establish|indicate|compare)(?:e?s)?\b`;
 const LEAD = String.raw`^(?:(?:if|since|because)\s+(?:you|it)\b.*?\s)?`;
 const REPORT = String.raw`(?:answer|say|tell|confirm|find|found|see|compare|guess|estimate|fill|give|provide|describe|use|include|add|cite|draw|drawn|look|search|check|retrieve|retrieved|cover|speculate|help|supply|run|searched|looked|checked)\b`;
@@ -22,9 +27,11 @@ const TOPIC = String.raw`(?:mention|information|reference|matches|section|passag
 
 const NOT_A_CLAIM = [
   `${SUBJECT}(?:(?:do|does|did)(?:n't| not)|never)\\s+(?:appear to\\s+|seem to\\s+|\\w+ly\\s+)?${TELL}`,
+  `${SUBJECT}only ${TELL}`,
+  `^.{1,60}\\b(?:is|are|was|were)(?:n't| not) (?:covered|mentioned|addressed|answered|described|defined|discussed|listed) (?:in|by) (?:the|this|these) (?:\\w+ )?${SOURCE}`,
   `^neither ${SOURCE}\\s+${TELL}`,
   `${SUBJECT}(?:has|have|contains?|includes?|lists?|returned|covers?|gives?)\\s+(?:nothing\\b|no (?:\\w+ )?${TOPIC})`,
-  String.raw`^(?:(?:because|since)\s+)?(?:the|this)\s+library\s+(?:(?:has|holds|contains) no|only (?:covers|has|contains)|covers|is limited to)\b`,
+  String.raw`^(?:the|this)\s+library\s+(?:(?:has|holds|contains) no|only (?:covers|has|contains)|covers|is limited to)\b`,
   `^(?:nothing|none of (?:the|these) ${SOURCE}) (?:I found )?(?:in (?:the|this|these) (?:\\w+ )?${SOURCE}\\s+)?${TELL}`,
   `^there(?:'s| is) (?:nothing|no ${TOPIC})\\b.* in (?:the|this|these) (?:\\w+ )?${SOURCE}`,
   `^no ${SOURCE} (?:here |I found |in the library )?${TELL}`,
@@ -33,12 +40,12 @@ const NOT_A_CLAIM = [
   String.raw`^(?:the )?(?:only )?(?:results|passages returned) were\b`,
   String.raw`^I only answer from\b`,
   String.raw`${LEAD}I(?:'ve| have)? (?:also )?(?:searched|looked|checked|found (?:no|nothing))\b`,
-  `${LEAD}I(?:'m not able to| am not able to|'m unable to| can't| cannot| can only| couldn't| could not| could only| won't| will not| didn't| did not| haven't| have not| don't| do not) (?:also )?${REPORT}`,
+  `${LEAD}I(?:'m not able to| am not able to|'m unable to| was unable to| can't| cannot| can only| couldn't| could not| could only| won't| will not| didn't| did not| haven't| have not| don't| do not) (?:also )?${REPORT}`,
   String.raw`${LEAD}I (?:don't|do not) have (?:any )?information\b`,
   String.raw`${LEAD}I can (?:also )?(?:look|search|check|compare)\b`,
   String.raw`^(?:a|my) search(?:es)?\b.*\b(?:returned|found) (?:no|nothing)\b`,
   String.raw`^(?:and\s+)?found (?:no|nothing)\b`,
-  String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking|let me know|tell me (?:which|if|whether))\b`,
+  String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking about|let me know|tell me (?:which|if|whether))\b`,
 ].map((pattern) => new RegExp(pattern, 'i'));
 
 const plain = (text: string) =>
@@ -55,14 +62,19 @@ const isClaim = (sentence: string): boolean => {
   if (!/[\p{L}\p{N}]/u.test(text)) return false;
   const label = /^[^.:]{1,60}[.:]\s+/.exec(text)?.[0] ?? '';
   const body = label && (!FINITE.test(label) || /^what\b/i.test(label)) ? text.slice(label.length) : text;
-  const parts = body
-    .split(CLAUSE)
-    .map((part) => part.replace(/^(?:(?:and|so|but|yet|though|although|however|while|because)\s+)+/i, ''))
-    .filter(Boolean);
-  const exempt = parts.map((part) => NOT_A_CLAIM.some((pattern) => pattern.test(part)));
-  const about = /^(?:if|since) (?:you|it)\b/i.test(parts[0] ?? '');
-  return !exempt.includes(true) || parts.some((part, i) => !exempt[i] && !(i === 0 && about) && !ASIDE.test(part) && FINITE.test(part));
+  const isExempt = (part: string) => NOT_A_CLAIM.some((pattern) => pattern.test(part));
+  const asserts = (part: string) => !ASIDE.test(part) && (FINITE.test(part) || QUANTITY.test(part) || COMMAND.test(part));
+  return (SUBORDINATE.test(body) ? body.split(/,\s+/) : [body])
+    .flatMap((part) => part.split(CLAUSE))
+    .filter((clause) => clause.trim())
+    .some((clause) => {
+      const phrases = clause.split(PHRASE).map((phrase) => phrase.replace(CONJUNCTION, '')).filter(Boolean);
+      const about = /^(?:if|since) (?:you|it)\b/i.test(phrases[0] ?? '');
+      return !phrases.some(isExempt) || phrases.some((phrase, i) => !isExempt(phrase) && !(i === 0 && about) && asserts(phrase));
+    });
 };
+
+const isTitle = (text: string) => /^(?:what|how|when|why|who)\b/i.test(text) || !(FINITE.test(text) || QUANTITY.test(text) || COMMAND.test(text));
 
 const isUncitedRow = (row: string) =>
   row
@@ -103,7 +115,7 @@ export const uncitedEnds = (segments: { text: string; refs: number[] }[], cutOff
   lines.forEach((line, i) => {
     const row = TABLE_ROW.test(line);
     const body = line.replace(LINE_MARKER, '').trim();
-    const skip = row ? TABLE_SEPARATOR.test(line) || TABLE_SEPARATOR.test(lines[i + 1] || 'x') : HEADING.test(body) && words(body) <= HEADING_WORDS && (!FINITE.test(body) || /^\W*(?:what|how|when|why|who)\b/i.test(body));
+    const skip = row ? TABLE_SEPARATOR.test(line) || TABLE_SEPARATOR.test(lines[i + 1] || 'x') : HEADING.test(body) && words(body) <= HEADING_WORDS && isTitle(plain(body.replace(/^#+/, '')));
     let from = start;
     for (const sentence of row ? [line] : sentencesOf(line)) {
       const end = from + sentence.trimEnd().length;
