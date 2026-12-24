@@ -57,6 +57,11 @@ describe('extract', () => {
     expect(parts[0].paragraphs[0].text).toContain(heading);
   });
 
+  it('never cuts an emoji in a long heading in half', async () => {
+    const { parts } = await extract('md', bytes(`# ${'a'.repeat(119)}😀 tail\n\nBody.`));
+    expect(parts[0].locator).toBe(`§ ${'a'.repeat(119)}`);
+  });
+
   it('splits plain text into paragraphs with their line numbers', async () => {
     const { pages, parts } = await extract('txt', bytes('One\ntwo\n\nThree\n\n\nFour\r\n'));
     expect(pages).toBeNull();

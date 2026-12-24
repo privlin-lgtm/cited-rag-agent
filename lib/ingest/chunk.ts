@@ -35,7 +35,7 @@ const pack = (pieces: string[], joiner: string, limit: number) => {
 const split = (text: string, limit: number): string[] => {
   if (estimateTokens(text) <= limit) return [text];
   const found = SEPARATORS.find(([pattern]) => text.split(pattern).filter(Boolean).length > 1);
-  if (!found) return text.match(new RegExp(`[\\s\\S]{1,${limit * 4}}`, 'g')) ?? [];
+  if (!found) return text.match(new RegExp(`[\\s\\S]{1,${limit * 4}}(?<![\\ud800-\\udbff])`, 'g')) ?? [];
   const [pattern, joiner] = found;
   return pack(text.split(pattern).filter(Boolean).flatMap((part) => split(part, limit)), joiner, limit);
 };

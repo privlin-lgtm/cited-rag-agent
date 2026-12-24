@@ -69,6 +69,14 @@ describe('chunkParts', () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
+  it('never cuts an emoji in half when it splits text without spaces', () => {
+    const text = `a${'😀'.repeat(2000)}`;
+    const chunks = chunkParts([{ locator: 'p. 1', paragraphs: [paragraph(text, 1)] }]);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every(({ content }) => content.isWellFormed())).toBe(true);
+    expect(chunks.map(({ content }) => content).join('')).toBe(text);
+  });
+
   it('looks for a table header once per page, however many paragraphs the page has', () => {
     const section = { label: 'TABLE 1: FEES', header: 'Transfer Fee' };
     const rows = Array.from({ length: 20_000 }, (_, i) => ({ ...paragraph('1) a', i + 1), section }));

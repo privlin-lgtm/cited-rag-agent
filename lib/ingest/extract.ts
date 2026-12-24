@@ -60,7 +60,7 @@ const pdfParagraphs = (lines: string[], headings: { at: number; length: number }
 };
 
 const MAX_HEADING_CHARS = 120;
-const headingText = (raw: string) => raw.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_]/g, '').trim().slice(0, MAX_HEADING_CHARS);
+const headingText = (raw: string) => raw.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_]/g, '').trim().slice(0, MAX_HEADING_CHARS).replace(/[\ud800-\udbff]$/, '');
 
 const headingPath = (path: string[]) =>
   path.filter((segment, i, all) => segment && segment !== all.slice(0, i).findLast(Boolean)).join(' › ') || 'Preamble';
