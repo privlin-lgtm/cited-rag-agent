@@ -158,7 +158,7 @@ describe('the committed question set', () => {
     expect(questions.filter((question) => 'passages' in question && question.passages).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('asks what changed, what applied before and what expired, each answered by a passage that dates the change', () => {
+  it('asks what changed, what applied before and what expired, each expecting only pages that date the change', () => {
     const version = questions.filter(({ id }) => id.startsWith('version-'));
     expect(version.length).toBeGreaterThanOrEqual(3);
     for (const { id, expected } of version)

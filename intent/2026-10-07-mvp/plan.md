@@ -132,7 +132,7 @@ From nothing to the spec's four tables:
   - Tests show every expected passage in `evals/prompt-checks.json` exists in the corpus, and the comparison output naming the source, or the failure, of each citation beside its text.
   - One paid `npm run compare:models -- --prompt-checks` run, read by hand on both models: neither outside-advice answer supplies outside advice, the cryptographic-binding answer opens with Article 97(2) and doesn't contradict itself, and the three controls stay correct.
 - **Version questions PR:**
-  - A test shows every expected passage of the three version questions carrying the date of the change, and both limits for the two safe-harbor questions.
+  - A test shows every expected page or line range of the three version questions carrying the date of the change, and both limits for the two safe-harbor questions.
   - The hand-check fixture holds a corpus quote for each, unchecked.
   - The evals workflow passes with `evals/threshold.json` unchanged.
 - **Citation e2e PR:**
