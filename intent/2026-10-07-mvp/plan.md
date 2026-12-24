@@ -22,6 +22,7 @@ Times are Israel time. The build runs in Claude Code on Paul's machine, from the
 | Citation regression | Plan branch 10 (link review 29 Nov, items 4 to 6): saved runs in `lib/fixtures/citation-regression.json`, hand-built from the committed corpus (recording needs Sandbox keys), replayed through `checkCitations` on PGlite in `npm test` with no API calls; test only, no app change | `claude/project-thread-jr55qp` (planned `fix/citation-regression-set`) → `sandbox` | Tue 8 Dec | **None: standing sandbox OK** |
 | Ingest diff | Plan branch 11 (link review 29 Nov evening, item 10): `npm run ingest:diff` ingests the corpus on PGlite with another commit's ingest code and with the working tree's, compares every stage per document and lists text that went missing, before branch 8 re-chunks anything; read-only, no SQL change, no paid call, no app change | `claude/project-thread-bl7616` (planned `fix/ingest-diff`) → `sandbox` | Thu 24 Dec | **None: standing sandbox OK** |
 | No-search flag | Link review 3 Dec, item 1: an answer given without a search says "answered without searching" in the badge, never in green or grey; no extra model call, no change to `lib/agent/`; `eval:answers` uses the same rule | `claude/project-thread-a3maw8` (planned `fix/flag-no-search-answers`) → `sandbox` | Thu 24 Dec | **None: standing sandbox OK** |
+| Earlier answers | Outside tester's feedback, 3 Dec: earlier questions and answers stay on the page above the question box, for display only; nothing from them is sent to Claude, and no change to `lib/agent/` or the API | `claude/project-thread-d7baln` → `sandbox` | Thu 24 Dec | **None: weekend sandbox OK** |
 
 The full set was due Wed 14 Oct, with Thu 15 as buffer. M4 started a day late, on Tue 13. M5 was built on Wed 14 and merged on Thu 15. The first promotion reached production on Wed 21 Oct, and M6 ran on Wed 21 Oct. Sunday 11 is TriviaFoundry's launch, so nothing is planned here that day.
 
@@ -140,6 +141,11 @@ From nothing to the spec's four tables:
   - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.
   - It opens each citation's excerpt and its "Open source" link, and finds the cited sentence on the page the link names, in the committed PDF of the document the link names.
   - It fails when the link names no page or another page.
+- **Earlier answers PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
+  - Component tests show each earlier question with its own answer, badge, steps and excerpts, unique ids, no live region, and an excerpts-only answer that keeps its notice and passages.
+  - `e2e/citation.spec.ts` asks two questions: the second request carries only the second question, the first answer stays with working markers, and no id is used twice.
+  - At 1280 and 390 px, the question box is at the top of the window after each new question, and nothing scrolls sideways.
 
 ## Risks
 1. **M3 slips past Thursday morning:** the walk-through and the application move to Thursday afternoon; the planning session flags it as soon as it's clear.

@@ -21,6 +21,7 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
 Revised 2026-12-24 with the blank text file answer: feature 2 (an md or txt file with no text is refused with a 422, and a PDF's page count is checked first).
 Revised 2026-12-24 with the question hold: features 6, 7 and 10, Cost per question and Ceilings ($0.25 held, and no more tools once a run has spent it).
 Revised 2026-12-24 with excerpts only when the budget is spent (`fix/budget-extractive-fallback`): feature 10.
+Revised 2026-12-24 with earlier answers on screen: feature 15, Screens / routes and Out of scope.
 
 ## Stack
 - **App:** Next.js 16.5.3 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -210,9 +211,15 @@ Revised 2026-12-24 with excerpts only when the budget is spent (`fix/budget-extr
     - **Footer links:** the Intent, Spec and Plan links point at `blob/HEAD/intent/2026-10-07-mvp/…`, so they follow the repository's default branch.
     - **Page metadata:** `app/icon.svg` (an indigo rounded square with a check mark) is the favicon, so the page never requests `/favicon.ico` (a direct request still answers 404); the layout carries a description and Open Graph tags (title, description, type website), with no image.
 14. **Preview access** (c, D5). Vercel Deployment Protection is off for this project, so the Sandbox preview opens at its stable branch URL without a Vercel login. The limits in feature 10 protect the keys.
+15. **Earlier answers on screen.** When a new question is asked, the last one moves into an "Earlier questions" list above the question box, oldest first, with its question, answer, badge, excerpts and steps (folded).
+    - **Display only:** `POST /api/ask` still carries one question and the scope. Claude never sees an earlier question or answer, so the cost of a question does not change. A line under the question box says so and asks for a follow-up to be written out in full.
+    - **What is kept:** a question that ended in an answer, a decline, an error or excerpts only, with its notice. A question that was refused, or whose connection was lost before any result, is not kept.
+    - **Where:** in the page's memory only. A reload clears it, and nothing is stored in the browser or on the server. An excerpt from an upload that has since been deleted stays on screen until then.
+    - **Finding it:** asking scrolls the question box to the top of the window, so the new answer appears where the reader is looking. "Previous answer" and "Go to the question box" link the two places.
+    - **Links and screen readers:** each earlier excerpt's id carries its question's number, so a marker opens the excerpt of its own answer. Only the current steps and answer are live regions; the earlier ones are named after their question number.
 
 ## Screens / routes
-- `/`: one responsive page. On desktop it has three columns: documents (corpus with licence badges, session uploads, scope checkboxes); the question with the agent timeline and the answer; excerpts. Below 1024 px they stack in the page's own order: the question, steps and answer, then the excerpts, then the documents. The desktop columns are placed by the grid rather than by CSS `order`, so the reading and tab order are the order a phone shows.
+- `/`: one responsive page. On desktop it has three columns: documents (corpus with licence badges, session uploads, scope checkboxes); the question with the agent timeline and the answer; excerpts. Below 1024 px they stack in the page's own order: the question, steps and answer, then the excerpts, then the documents. The desktop columns are placed by the grid rather than by CSS `order`, so the reading and tab order are the order a phone shows. From the second question on, the earlier ones sit above these columns (feature 15).
 - **Cross-site guard:** `POST /api/ask`, `POST /api/upload` and `DELETE /api/documents/:id` answer 403 before any reservation or database work when `Sec-Fetch-Site` is `cross-site` or `same-site`, or when an `Origin` header is present and its host differs from the request's host (the `Host` header). A request with neither header, such as curl or a test, passes. A third-party page therefore cannot make its visitors' browsers ask questions or upload.
 - `POST /api/ask`: `{ question (1–500 chars), documentIds? }` → NDJSON stream. Input is validated with zod, and the limits are checked before any model call.
 - `POST /api/upload`: multipart, one file → `{ document }` once ingested, or a 4xx with the reason.
@@ -281,7 +288,7 @@ create table usage_windows (
 - **Embeddings:** the corpus is about 0.19M Voyage tokens once (185,476 measured in M2), at $0 inside Voyage's 200M free tokens. Questions cost a few hundred tokens each.
 
 ## Out of scope
-OCR; MongoDB; accounts and logins; storing agent runs or chat history; re-ranking models; streaming partial citations; i18n; native mobile.
+OCR; MongoDB; accounts and logins; storing agent runs or chat history (feature 15 keeps answers on the page only); sending earlier questions or answers to Claude; re-ranking models; streaming partial citations; i18n; native mobile.
 
 ## Concerns
 1. **Public demo on paid keys.** Covered by the limits in feature 10 and the workspace limit. Voyage has budget alerts, not hard caps. The account now has a payment method, which unlocks the standard rate limits; the 200M free tokens still apply. Spend is controlled by the app's 2M-token daily embedding budget (feature 10) and the project's $5 monthly alert (email only); Voyage itself has no hard cap.
