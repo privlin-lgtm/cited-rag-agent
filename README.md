@@ -84,7 +84,7 @@ Vercel keeps earlier production deployments, so going back is quick. Pick by wha
 
 1. In Vercel, set `ANTHROPIC_MODEL` for Production to the previous model, for example `claude-sonnet-5-5`. The code being deployed must list it in [lib/pricing.ts](lib/pricing.ts), or the build fails its environment check.
 2. Redeploy the current production deployment from Vercel's Deployments page. A changed variable reaches only new deployments.
-3. Check `/api/health` and one example question, as above.
+3. Check `/api/health` as above, then reload the live page, ask one example question and check that the "Last answer" line in the footer names the previous model. `/api/health` doesn't report the model.
 
 **What a rollback leaves alone:**
 
