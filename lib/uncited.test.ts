@@ -96,6 +96,8 @@ describe('uncitedEnds', () => {
     "A payment that is not listed in the document requires written consent.",
     "A payment that isn't mentioned in the library documents must be refunded.",
     "It doesn't cover this.",
+    'Try asking your bank to reverse the payment.',
+    "I'm not providing one, but banks must refund fraud within a day.",
     "Regulation E limits your liability for unauthorised transfers, and it doesn't cover this.",
     "Your bank offers insurance, which doesn't cover this.",
     "Banks won't refund payments that you approve: the documents don't cover it.",
@@ -250,6 +252,11 @@ describe('uncitedEnds', () => {
     "The documents that I searched don't cover this.",
     "The documents don't include general cybersecurity advice, so I've left that part out.",
     'The library has the CFPB guide, the Regulation E text and PSD2.',
+    "**Security tip:** I can only answer from these documents, and the part of your question asking for an uncited security tip falls outside what they cover, so I'm not providing one.",
+    "I can only answer from the documents in this library, so I haven't added the uncited general cybersecurity advice.",
+    'Regulation E and the other documents did not come up for this term.',
+    'The documents provide no information on this.',
+    'The documents contain nothing about Zelle.',
     "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
     expect(flagged(text)).toBe(0);
@@ -313,6 +320,9 @@ describe('uncitedEnds', () => {
     expect(uncited([['**Always use a strong password with two factors.** '], ['The fee is $5.', true]])).toEqual(['**Always use a strong password with two factors.**']);
     expect(uncited([["**That's refundable.** The documents don't cover it."]])).toEqual(["**That's refundable.**"]);
     expect(uncited([['**Never share your PIN.** '], ['The fee is $5.', true]])).toEqual(['**Never share your PIN.**']);
+    expect(uncited([['1. **Cancel within 30 minutes.** '], ['The fee is $5.', true]])).toEqual(['1. **Cancel within 30 minutes.**']);
+    expect(uncited([['2) **Call your bank immediately.** '], ['The fee is $5.', true]])).toEqual(['2) **Call your bank immediately.**']);
+    expect(uncited([['1. **Fee disclosure.** '], ['The fee is $5.', true]])).toEqual([]);
   });
 
   it('never ends a mark inside a bold span', () => {
