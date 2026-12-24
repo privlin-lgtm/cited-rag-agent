@@ -50,6 +50,13 @@ describe('extract', () => {
     expect(parts[0].locator).toBe('§ Linked code');
   });
 
+  it('cuts a very long heading in the section title and keeps it whole in the text', async () => {
+    const heading = 'word '.repeat(2000).trim();
+    const { parts } = await extract('md', bytes(`# ${heading}\n\nBody.`));
+    expect(parts[0].locator).toBe(`§ ${heading.slice(0, 120)}`);
+    expect(parts[0].paragraphs[0].text).toContain(heading);
+  });
+
   it('splits plain text into paragraphs with their line numbers', async () => {
     const { pages, parts } = await extract('txt', bytes('One\ntwo\n\nThree\n\n\nFour\r\n'));
     expect(pages).toBeNull();
