@@ -15,7 +15,7 @@ import { assertFresh, corpusState } from './eval';
 
 const MODELS = ['claude-sonnet-5-5', 'claude-sonnet-5-6'] as const satisfies readonly PricedModel[];
 const efforts = ['low', 'medium', 'high'] as const;
-type Deps = { db: Db; embed: Embedder; model: ModelCall };
+export type Deps = { db: Db; embed: Embedder; model: ModelCall };
 export type Row = TokenCounts & {
   id: string;
   model: PricedModel;
@@ -35,14 +35,10 @@ export type Row = TokenCounts & {
   latencyMs: number;
 };
 
-const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Question): Promise<Row> => {
+export const recordRun = async (modelId: PricedModel, item: Question, run: (emit: (event: AgentEvent) => void) => Promise<unknown>): Promise<{ row: Row; events: AgentEvent[] }> => {
   const started = performance.now();
   const events: AgentEvent[] = [];
-  const failure = await runAgent(
-    { ...deps, modelId, scope, sourceUrlOf: () => null, signal: new AbortController().signal },
-    item.question,
-    (event) => events.push(event),
-  ).then(
+  const failure = await run((event) => events.push(event)).then(
     () => null,
     (error: Error) => error.message,
   );
@@ -61,7 +57,7 @@ const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Q
   const results = ended?.results ?? [];
   const shown = new Set(results.flatMap((result) => (result.ok ? [result.excerpt] : [])));
   const passing = (ended?.excerpts ?? []).filter(({ n }) => shown.has(n));
-  return {
+  const row: Row = {
     id: item.id,
     model: modelId,
     question: item.question,
@@ -80,7 +76,11 @@ const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Q
     costUsd: costUsd(modelId, counts),
     latencyMs,
   };
+  return { row, events };
 };
+
+export const recordAgent = (deps: Deps, modelId: PricedModel, scope: string[], item: Question) =>
+  recordRun(modelId, item, (emit) => runAgent({ ...deps, modelId, scope, sourceUrlOf: () => null, signal: new AbortController().signal }, item.question, emit));
 
 export const compare = async (
   deps: Deps,
@@ -93,7 +93,7 @@ export const compare = async (
   for (const [i, item] of questions.entries()) {
     if (rows.reduce((sum, row) => sum + row.costUsd, 0) >= maxUsd) break;
     for (const model of i % 2 ? [...MODELS].reverse() : MODELS) {
-      rows.push(await askOne(deps, model, scope, item));
+      rows.push((await recordAgent(deps, model, scope, item)).row);
       onRow(rows);
       const latest = rows.filter((row) => row.model === model).slice(-3);
       if (latest.length === 3 && latest.every(({ status }) => status === 'error')) throw new Error(`Stopped: ${model} failed three questions in a row, last with: ${latest[2].error}`);
@@ -102,9 +102,9 @@ export const compare = async (
   return rows;
 };
 
-const quantile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * q) - 1)] ?? 0;
-const usd = (value: number) => `$${value.toFixed(4)}`;
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+export const quantile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * q) - 1)] ?? 0;
+export const usd = (value: number) => `$${value.toFixed(4)}`;
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export const summary = (rows: Row[]): [string, string][] => {
   const covered = rows.filter(({ notCovered }) => !notCovered);
@@ -128,7 +128,7 @@ export const summary = (rows: Row[]): [string, string][] => {
   ];
 };
 
-const cell = (text: string) => text.replaceAll('|', '\\|').replace(/\r?\n/g, '<br>');
+export const cell = (text: string) => text.replaceAll('|', '\\|').replace(/\r?\n/g, '<br>');
 
 export const report = (rows: Row[], effort: string) => {
   const columns = MODELS.map((model) => summary(rows.filter((row) => row.model === model)));

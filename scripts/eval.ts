@@ -10,7 +10,7 @@ import { allPassagesFound, docRecall, firstMatchRank, isExactCode, loadQuestions
 import { INGEST_VERSION } from '../lib/ingest';
 import { keywordSearch, semanticSearch, type Hit } from '../lib/search';
 
-const K = 10;
+export const K = 10;
 const DEPTH = 20;
 const TOP = 3;
 const RRF_K = 60;
@@ -90,6 +90,12 @@ export const assertFresh = (state: CorpusState, documents: { filename: string; s
 
 const traceHits = (hits: Hit[]): TraceHit[] => hits.map(({ id, filename, locator, score, content }) => ({ chunkId: id, filename, locator, score, text: content }));
 
+export const hybridSearch = async (db: Db, embedding: number[], question: string, documentIds: string[]) => {
+  const options = { k: DEPTH, documentIds };
+  const [semantic, keyword] = await Promise.all([semanticSearch(db, embedding, options), keywordSearch(db, orQuery(question), options)]);
+  return { keyword, rrf: rrf([semantic, keyword], RRF_K) };
+};
+
 export const runEval = async (
   db: Db,
   embed: Embedder,
@@ -107,8 +113,7 @@ export const runEval = async (
   const rows: EvalRow[] = [];
   for (const [i, item] of questions.entries()) {
     const semantic = await semanticSearch(db, embeddings[i], { k: K, documentIds });
-    const candidates = [await semanticSearch(db, embeddings[i], { k: DEPTH, documentIds }), await keywordSearch(db, orQuery(item.question), { k: DEPTH, documentIds })];
-    const ranked: Record<Mode, Hit[]> = { semantic, keyword: candidates[1], rrf: rrf(candidates, RRF_K) };
+    const ranked: Record<Mode, Hit[]> = { semantic, ...(await hybridSearch(db, embeddings[i], item.question, documentIds)) };
     const notCovered = 'notCovered' in item ? item.notCovered : null;
     const modes = Object.fromEntries(
       MODES.map((mode) => {
