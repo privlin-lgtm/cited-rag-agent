@@ -88,9 +88,9 @@ Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or prote
      - `read_neighbours(chunk_id, before ≤ 2, after ≤ 2)`: for when a passage is cut off.
      - `list_documents()`: what is in scope.
    - **Tool results:**
-     - The first three tools return only `search_result` blocks, one per chunk. Each block's `source` is `chunk:<id>`, its title is `<file> · <locator>`, its `content` is the chunk's sentence blocks, and citations are enabled.
+     - The first three tools return only `search_result` blocks, one per chunk. Each block's `source` is `chunk:<id>`, its title is `<file> · <locator>` (with a suffix after a keyword fallback, see Voyage failure), its `content` is the chunk's sentence blocks, and citations are enabled.
      - `cache_control` goes on the last block of each round's last tool result from round 2 on, and only the two most recent breakpoints stay marked. The first round's results carry none: most questions make two model calls, so nothing would read a breakpoint on the first round, and a cache write costs 1.25× input against 0.1× for a read, which pays only when a next call happens more than about 28% of the time (about 1 in 7 questions makes a third call).
-     - An empty result is a plain-text tool result: "No matching passages."
+     - An empty result is a plain-text tool result: "No matching passages.", with a second sentence after a keyword fallback (see Voyage failure).
      - `list_documents` returns plain text only. A tool result never mixes `search_result` blocks with text blocks.
    - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.6 and 5.5, so it is never sent.
    - **Stop reasons:**
