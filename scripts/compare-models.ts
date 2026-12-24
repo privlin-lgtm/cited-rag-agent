@@ -24,7 +24,7 @@ export type Row = TokenCounts & {
   status: 'complete' | 'cut_off' | 'declined' | 'error';
   error: string | null;
   answer: string;
-  segments: { text: string; refs: number[] }[];
+  segments: { text: string; citations: string[] }[];
   citations: number;
   passed: number;
   rightSource: boolean | null;
@@ -61,6 +61,11 @@ const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Q
   const reported = events.find((event) => event.type === 'error');
   const results = ended?.results ?? [];
   const shown = new Set(results.flatMap((result) => (result.ok ? [result.excerpt] : [])));
+  const sourceOf = (result: (typeof results)[number]) => {
+    if (!result.ok) return `failed: ${result.reason}`;
+    const { file, locator } = ended!.excerpts.find(({ n }) => n === result.excerpt)!;
+    return `${file} · ${locator}`;
+  };
   const passing = (ended?.excerpts ?? []).filter(({ n }) => shown.has(n));
   return {
     id: item.id,
@@ -70,7 +75,7 @@ const askOne = async (deps: Deps, modelId: PricedModel, scope: string[], item: Q
     status: ended?.status ?? 'error',
     error: failure ?? reported?.message ?? null,
     answer: (ended?.segments ?? []).map(({ text }) => text).join(''),
-    segments: ended?.segments ?? [],
+    segments: (ended?.segments ?? []).map(({ text, refs }) => ({ text, citations: refs.map((ref) => sourceOf(results[ref])) })),
     citations: results.length,
     passed: results.filter(({ ok }) => ok).length,
     rightSource: 'notCovered' in item ? null : firstMatchRank(passing.map(({ file, locator }) => ({ filename: file, locator })), item.expected) !== null,

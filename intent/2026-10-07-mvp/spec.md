@@ -14,6 +14,7 @@ Revised 2026-11-29 with the eval modes (`fix/eval-hybrid-rrf`): feature 11 (keyw
 Revised 2026-12-01 with M7 (`m7-eval-traces`): feature 11 (46 questions, `keywordTerms` and `passages`, `npm run eval -- --trace`).
 Revised 2026-12-21 with Claude Sonnet 5.6 (feature 6, feature 10's overshoot bound, AI features): per-model request settings, 5.5 kept for rollback.
 Revised 2026-12-24 with the prompt grounding rules: feature 8 (nothing from outside the documents, binding text first) and feature 11 (the prompt checks).
+Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
 
 ## Stack
 - **App:** Next.js 16.4.5 (App Router, Route Handlers on the Node runtime), React 19.3.1, TypeScript `~5.9.3`, Tailwind CSS 4 with a few shadcn/ui components. Every version is pinned exactly except TypeScript (`~5.9.3`, patch updates only), and the lockfile is committed. Lint runs through the ESLint CLI, since `next lint` is gone in 16. Hosted on Vercel (Paul's Pro account), with functions in `fra1`.
@@ -58,6 +59,7 @@ Revised 2026-12-24 with the prompt grounding rules: feature 8 (nothing from outs
    - **Versioning** (b.1): an `INGEST_VERSION` constant in `lib/ingest/index.ts` is bumped whenever extraction, chunking, sentence splitting or the embedding model changes.
      - A document is skipped when its (collection, filename) row has the same SHA-256 and ingest version.
      - Otherwise, in one transaction, the old row is deleted (its chunks cascade) and the document is ingested again.
+   - **Comparing two versions:** `npm run ingest:diff` runs the corpus through the ingest code of another commit (`origin/sandbox` by default) and of the working tree, both on PGlite with the fake embedder, so it touches no environment and spends nothing. Per document it compares pages, parts, paragraphs, chunks and estimated tokens. It lists text the old extraction had and the new one lacks, and text that was extracted but is in no stored chunk; whitespace and chunk boundaries do not count. It exits 1 when either list has an entry or a document has fewer pages. It is a manual check, not a CI gate.
    - **Report:** for each document, its pages, chunks and the Voyage `usage.total_tokens`.
 4. **Retrieval.**
    - **Semantic search:** cosine distance over an HNSW index. It runs in a transaction with `hnsw.iterative_scan = relaxed_order` and re-orders its results (a materialized CTE ordered by `distance + 0`), so a filter to one small, distant document still returns `k` hits, or all its chunks when it has fewer.
