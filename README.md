@@ -69,6 +69,31 @@ Three environments, each with its own Neon database: Sandbox (the `sandbox` bran
 
 The workflow: [.github/workflows/pipeline.yml](.github/workflows/pipeline.yml)
 
+## Rolling back a release
+
+Vercel keeps earlier production deployments, so going back is quick. Pick by what broke.
+
+**The release is bad: go back to the previous deployment.**
+
+1. On the project's overview page in Vercel, choose Instant Rollback on the Production Deployment tile, pick the last good deployment and confirm. Nothing is rebuilt. That deployment runs with the environment variables it was built with, its `ANTHROPIC_MODEL` included.
+2. Check that https://cited-rag-agent.vercel.app/api/health reports `"env":"production"`, then ask one of the example questions.
+3. Take the change out of the code too, or the next release brings it back. Branch from `sandbox`, run `git revert -m 1 <merge commit>`, and send the pull request through `sandbox`, `qa` and `master` as usual.
+4. After a rollback, Vercel stops moving the live address to new deployments automatically. When the next Release run finishes, choose Manage on the same tile and promote the new deployment, which turns that back on. The run's own health check calls the new deployment's URL, so it can pass while the live address still serves the old one.
+
+**Only the model is bad: go back to the previous model.**
+
+1. In Vercel, set `ANTHROPIC_MODEL` for Production to the previous model, for example `claude-sonnet-5-5`. The code being deployed must list it in [lib/pricing.ts](lib/pricing.ts), or the build fails its environment check.
+2. Redeploy the current production deployment from Vercel's Deployments page. A changed variable reaches only new deployments.
+3. Check `/api/health` and one example question, as above.
+
+**What a rollback leaves alone:**
+
+- **The database.** Migrations are additive, so older code works with the newer schema. When a reverted change added a migration, keep its file: the Release run fails if the database's newest migration is not the newest file.
+- **The corpus.** If the release changed the corpus or `INGEST_VERSION`, an Instant Rollback serves the older code over the newer passages, and some citations may show as unchecked. The Release run of the revert ingests the changed documents again, but a document the release added stays in the database.
+- **`ANTHROPIC_MODEL`.** An Instant Rollback doesn't change the setting. Before you release a revert to code that predates a model, set the variable to a model that code lists.
+
+Vercel's documentation: [Instant Rollback](https://vercel.com/docs/instant-rollback) and [environment variables](https://vercel.com/docs/environment-variables).
+
 ## Running locally
 
 Copy `.env.example` to `.env.local`, fill in the keys, then run these from the repo root.
