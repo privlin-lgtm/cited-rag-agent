@@ -127,6 +127,10 @@ From nothing to the spec's four tables:
   - Runs with no plant pass every citation, their excerpts show only stored chunk text, and each stored cited sentence still appears, in order, in the recorded `cited_text` (so a change in sentence splitting fails).
   - Planted runs fail with the recorded reason: a block range past the end or reversed or empty (`blocks`), a result the run never sent (`index`), a document outside the scope (`scope`), and a changed number in the block Claude saw (`text`).
   - A changed `INGEST_VERSION` fails a named test until the fixture is recorded again.
+- **Prompt grounding PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
+  - Tests show every expected passage in `evals/prompt-checks.json` exists in the corpus, and the comparison output naming the source, or the failure, of each citation beside its text.
+  - One paid `npm run compare:models -- --prompt-checks` run, read by hand on both models: neither outside-advice answer supplies outside advice, the cryptographic-binding answer opens with Article 97(2) and doesn't contradict itself, and the three controls stay correct.
 - **Citation e2e PR:**
   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
   - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.

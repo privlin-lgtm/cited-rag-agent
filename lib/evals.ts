@@ -29,8 +29,8 @@ export const questionsSchema = z.array(
 export type Question = z.infer<typeof questionsSchema>[number];
 export type Pair = z.infer<typeof pairSchema>;
 
-export const loadQuestions = async () =>
-  questionsSchema.parse(JSON.parse(await readFile(new URL('../evals/questions.json', import.meta.url), 'utf8')));
+export const loadQuestions = async (file: 'questions.json' | 'prompt-checks.json' = 'questions.json') =>
+  questionsSchema.parse(JSON.parse(await readFile(new URL(`../evals/${file}`, import.meta.url), 'utf8')));
 
 const lineRange = (locator: string) => {
   const match = /^lines (\d+)–(\d+)$/.exec(locator);

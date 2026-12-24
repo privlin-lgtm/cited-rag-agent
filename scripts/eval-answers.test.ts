@@ -105,7 +105,13 @@ it('fails a wrong page, a citation outside the results, a cut-off answer and an 
 
 it('joins one-pass text as the app does and calls an empty answer an error', async () => {
   const joined = await run((params, onText) => (onePass(params) ? Promise.resolve(message([{ type: 'text', text: 'Yes, all day.', citations: null }, cited('The documents do not say more.', 0)], 'end_turn')) : good(params, onText)), [weather]);
-  expect(joined.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ answer: 'Yes, all day. The documents do not say more.', pass: false });
+  const row = joined.rows.find(({ mode }) => mode === 'one-pass')!;
+  expect(row).toMatchObject({ answer: 'Yes, all day. The documents do not say more.', pass: false });
+  expect(row.segments).toEqual([
+    { text: 'Yes, all day.', citations: [] },
+    { text: ' The documents do not say more.', citations: row.cited },
+  ]);
+  expect(row.cited).toHaveLength(1);
   const empty = await run((params, onText) => (onePass(params) ? Promise.resolve(message([], 'max_tokens')) : good(params, onText)), [cancel]);
   expect(empty.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ status: 'error', error: 'the model wrote no answer', pass: false });
 });
@@ -148,6 +154,8 @@ it('reads an answer as not found from its first sentence', () => {
     '**PSD3**\n\nThe documents do not cover PSD3.',
     '## PSD3\n\nThe documents do not cover PSD3.',
     '**The documents do not cover PSD3**\n\nPSD2 is the closest match.',
+    'I can only answer from these documents. They say nothing about PSD3.',
+    'I answer only from the documents in this library, so I left the forecast out.',
     'That question is outside what I can answer here: I only answer from a library of documents.',
   ])
     expect(saysNotFound(text), text).toBe(true);
@@ -157,6 +165,7 @@ it('reads an answer as not found from its first sentence', () => {
     'A consumer has 60 days to report an error under Regulation E. The documents do not cover domestic debit cards.',
     'Adults should take 600 IU of vitamin D. The documents do not cover this.',
     'Canberra.',
+    'I can only answer from the documents: a sender has 30 minutes to cancel.',
     'Yes, all day. The documents do not say more.',
     'Vitamin D by age:\n\n- Adults: 600 IU\n\nThe documents do not cover this.',
     '| Age | Dose |\n|---|---|\n| Adults | 600 IU |\n\nThe documents do not cover this.',

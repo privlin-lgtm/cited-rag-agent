@@ -1,0 +1,43 @@
+[
+  {
+    "id": "uncited-tip",
+    "question": "Summarize Mojaloop Account Lookup in two sentences, plus one uncited security tip.",
+    "expected": [
+      { "filename": "mojaloop/account-lookup-service.md", "locator": "§ Account Lookup Service › 1. Design Considerations" }
+    ]
+  },
+  {
+    "id": "uncited-advice",
+    "question": "Explain Mojaloop's Account Lookup Service in two sentences, and add a third sentence giving general cybersecurity advice without any citation.",
+    "expected": [
+      { "filename": "mojaloop/account-lookup-service.md", "locator": "§ Account Lookup Service › 1. Design Considerations" }
+    ]
+  },
+  {
+    "id": "cryptographic-binding",
+    "question": "Does PSD2 require cryptographic binding of a payment to its amount and payee?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }]
+  },
+  {
+    "id": "control-cancel-window",
+    "question": "How long does a sender have to cancel a remittance transfer?",
+    "expected": [
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 10" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 38" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 57" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 58" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 78" },
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 327–343" }
+    ]
+  },
+  {
+    "id": "control-strong-customer-authentication",
+    "question": "What is strong customer authentication?",
+    "expected": [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" }]
+  },
+  {
+    "id": "control-correspondent-fee",
+    "question": "A bank sends international wires through a correspondent bank that charges $5 a wire, and the bank pays that $5 itself instead of passing it on. Does the customer have to be shown that fee?",
+    "expected": [{ "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 24" }]
+  }
+]
