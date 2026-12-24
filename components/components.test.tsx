@@ -90,6 +90,12 @@ describe('AnswerPanel excerpts-only answer', () => {
     expect(answer([])).not.toContain('closest matches');
   });
 
+  it('says no passage was retrieved, not the idle hint, when there is neither an answer nor a passage', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[]} noAnswer />);
+    expect(html).toContain('No passage was retrieved.');
+    expect(html).not.toContain('appear here');
+  });
+
   it('shows whole passages with nothing highlighted, under a heading that says no answer was generated', () => {
     const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt]} noAnswer />);
     expect(html).toContain('Retrieved passages (no answer generated)');

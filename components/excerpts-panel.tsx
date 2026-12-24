@@ -37,7 +37,9 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
     <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">{noAnswer ? 'Retrieved passages (no answer generated)' : 'Excerpts'}</h2>
     {excerpts.length === 0 && (
       <p className="text-sm text-zinc-500">
-        {!citations
+        {noAnswer
+          ? 'No passage was retrieved.'
+          : !citations
           ? 'The passages behind each checked citation appear here, with the cited sentences highlighted.'
           : citations.status === 'declined'
             ? 'Claude declined to answer, so there is no excerpt to show.'
