@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { checkCitations } from '../lib/agent/citations';
-import { anthropicModel, lacksSpace, requestSettings, type AgentEvent } from '../lib/agent/loop';
+import { anthropicModel, answerSegments, requestSettings, type AgentEvent } from '../lib/agent/loop';
 import { SYSTEM_PROMPT } from '../lib/agent/prompt';
 import { splitSentences } from '../lib/agent/sentences';
 import { asRun } from '../lib/agent/tools';
@@ -32,7 +32,7 @@ export const ONE_PASS_PROMPT = SYSTEM_PROMPT.replace(
   'How to work\n- One search has already been run for this question, and its results come before the question. Answer from those results alone. You cannot search again.\n\n',
 ).replace('what the search tools return', 'what the search results say');
 
-const notFoundOpening = /\b(?:documents?|library|passages|sources?|results?)\b.*(?:n['’]t|\b(?:not|no|nothing))\b|(?:n['’]t|\b(?:no|none|nothing|not))\b.*\b(?:documents?|library|passages|sources?|results?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\boutside what\b/is;
+const notFoundOpening = /\b(?:documents?|library|passages|sources?|results?)\b.*(?:n['’]t|\b(?:not|no|nothing))\b|(?:n['’]t|\b(?:no|none|nothing|not))\b.*\b(?:documents?|library|passages|sources?|results?)\b|\bI (?:can['’]t|cannot|can not|couldn['’]t|could not|didn['’]t|did not)\b|\bI (?:can )?(?:only answer|answer only) from\b[^:]*$|\boutside what\b/is;
 const opening = (answer: string) => {
   const sentences = splitSentences(answer);
   const end = sentences.findIndex((sentence) => !/^(?:#.*|\*\*[^*]*[^*.!?]\*\*:?)$/.test(sentence));
@@ -57,7 +57,7 @@ const askOnePass = async ({ db, embed, model }: Deps, modelId: PricedModel, scop
   const citations: TextCitation[] = blocks.flatMap((block) => block.citations ?? []);
   const sent = found.entries.map((entry, index) => ({ ...entry, index, round: 1 }));
   const { results, excerpts } = await checkCitations(db, sent, new Set(scope), citations, () => null);
-  emit({ type: 'citations', status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off', segments: blocks.map((block, i) => ({ text: i && lacksSpace(blocks[i - 1].text, block) ? ` ${block.text}` : block.text, refs: [] })), results, excerpts });
+  emit({ type: 'citations', status: message.stop_reason === 'end_turn' ? 'complete' : 'cut_off', segments: answerSegments(blocks), results, excerpts });
 };
 
 const failReason = (row: Omit<AnswerRow, 'pass'>) =>

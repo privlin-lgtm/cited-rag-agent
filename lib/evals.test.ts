@@ -118,9 +118,11 @@ describe('the committed question set', () => {
   const locators = new Map<string, string[]>();
   const chunks = new Map<string, { locator: string; content: string }[]>();
   let questions: Question[];
+  let checks: Question[];
 
   beforeAll(async () => {
     questions = await loadQuestions();
+    checks = await loadQuestions('prompt-checks.json');
     for (const { filename, kind } of (await loadManifest()).documents) {
       kinds.set(filename, kind);
       chunks.set(
@@ -183,8 +185,18 @@ describe('the committed question set', () => {
     expect(only('p. 24')).toBe(true);
   });
 
+  it('holds the prompt checks with unique ids and keeps the two outside-advice questions unchanged', () => {
+    expect(new Set(checks.map(({ id }) => id)).size).toBe(checks.length);
+    expect(checks.map(({ question }) => question)).toEqual(
+      expect.arrayContaining([
+        'Summarize Mojaloop Account Lookup in two sentences, plus one uncited security tip.',
+        "Explain Mojaloop's Account Lookup Service in two sentences, and add a third sentence giving general cybersecurity advice without any citation.",
+      ]),
+    );
+  });
+
   it('names no expected pair that matches no chunk of the ingested corpus', () => {
-    const missing = questions.flatMap(({ id, expected }) =>
+    const missing = [...questions, ...checks].flatMap(({ id, expected }) =>
       expected
         .filter((entry) => !(locators.get(entry.filename) ?? []).some((locator) => pairMatches({ filename: entry.filename, locator }, entry)))
         .map((entry) => `${id}: ${entry.filename} · ${entry.locator}`),
@@ -193,7 +205,7 @@ describe('the committed question set', () => {
   });
 
   it('never expects a Markdown heading path so broad that it matches every chunk of its document', () => {
-    for (const { expected } of questions)
+    for (const { expected } of [...questions, ...checks])
       for (const entry of expected)
         if (kinds.get(entry.filename) === 'md') {
           const all = locators.get(entry.filename)!;
