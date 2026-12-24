@@ -158,6 +158,17 @@ describe('the committed question set', () => {
     expect(questions.filter((question) => 'passages' in question && question.passages).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('asks what changed, what applied before and what expired, each answered by a passage that dates the change', () => {
+    const version = questions.filter(({ id }) => id.startsWith('version-'));
+    expect(version.length).toBeGreaterThanOrEqual(3);
+    for (const { id, expected } of version)
+      for (const entry of expected) {
+        const text = chunks.get(entry.filename)!.filter(({ locator }) => pairMatches({ filename: entry.filename, locator }, entry)).map(({ content }) => content).join(' ');
+        expect(text, `${id}: ${entry.locator}`).toContain('July 21, 2020');
+        if (id.startsWith('version-safe-harbor')) for (const figure of [/\b100\b/, /\b500\b/]) expect(text, `${id}: ${entry.locator}`).toMatch(figure);
+      }
+  });
+
   it('has at least 4 near-miss and 4 out-of-corpus questions', () => {
     const count = (kind: string) => questions.filter((question) => 'notCovered' in question && question.notCovered === kind).length;
     expect(count('near-miss')).toBeGreaterThanOrEqual(4);

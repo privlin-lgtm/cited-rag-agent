@@ -146,6 +146,30 @@
       "checked": false
     },
     {
+      "id": "version-safe-harbor-change",
+      "question": "How did the yearly transfer limit for the normal course of business safe harbor change in July 2020?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 15",
+      "quote": "The threshold for the normal course of business safe harbor changes effective July 21, 2020.",
+      "checked": false
+    },
+    {
+      "id": "version-safe-harbor-2019",
+      "question": "How many remittance transfers a year could a company send in 2019 without being covered by the Remittance Transfer Rule?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 8",
+      "quote": "Prior to July 21, 2020, entities that send 100 or fewer remittance transfers in the prior and current calendar years do not qualify as remittance transfer providers",
+      "checked": false
+    },
+    {
+      "id": "version-temporary-exception",
+      "question": "Can an insured bank still use the temporary exception to give estimates instead of exact amounts?",
+      "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf",
+      "locator": "p. 30",
+      "quote": "This is a temporary exception that will expire on July 21, 2020.",
+      "checked": false
+    },
+    {
       "id": "near-psd3-sca",
       "question": "What does PSD3 change about strong customer authentication?",
       "notCovered": "near-miss",

@@ -279,6 +279,33 @@
     "passages": [[{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 25" }], [{ "filename": "directive-eu-2015-2366-psd2.pdf", "locator": "p. 72" }]]
   },
   {
+    "id": "version-safe-harbor-change",
+    "question": "How did the yearly transfer limit for the normal course of business safe harbor change in July 2020?",
+    "expected": [
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 8" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 15" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 16" }
+    ]
+  },
+  {
+    "id": "version-safe-harbor-2019",
+    "question": "How many remittance transfers a year could a company send in 2019 without being covered by the Remittance Transfer Rule?",
+    "expected": [
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 8" },
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 15" }
+    ]
+  },
+  {
+    "id": "version-temporary-exception",
+    "question": "Can an insured bank still use the temporary exception to give estimates instead of exact amounts?",
+    "expected": [
+      { "filename": "cfpb_remittance-transfers_small-entity-compliance-guide.pdf", "locator": "p. 30" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 12" },
+      { "filename": "cfpb_remittance-transfer-examination-procedures.pdf", "locator": "p. 41" },
+      { "filename": "regulation-e-subpart-b.txt", "locator": "lines 151–163" }
+    ]
+  },
+  {
     "id": "near-psd3-sca",
     "question": "What does PSD3 change about strong customer authentication?",
     "notCovered": "near-miss",
