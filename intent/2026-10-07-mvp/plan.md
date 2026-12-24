@@ -21,6 +21,7 @@ Times are Israel time. The build runs in Claude Code on Paul's machine, from the
 | Snippet | Plan branch 4 (link review 29 Nov, item 9): excerpts shrink to the cited sentences with `…` for gaps and a "Show whole passage" toggle, and a cited sentence that opens on a word pointing back ("this", "it", "however") gets the sentence before it from the same chunk, greyed and not highlighted; display only (Paul's card, 5 Dec) | `fix/snippet-lead-sentence` → `sandbox` | Tue 8 Dec | **None: standing sandbox OK** |
 | Citation regression | Plan branch 10 (link review 29 Nov, items 4 to 6): saved runs in `lib/fixtures/citation-regression.json`, hand-built from the committed corpus (recording needs Sandbox keys), replayed through `checkCitations` on PGlite in `npm test` with no API calls; test only, no app change | `claude/project-thread-jr55qp` (planned `fix/citation-regression-set`) → `sandbox` | Tue 8 Dec | **None: standing sandbox OK** |
 | Ingest diff | Plan branch 11 (link review 29 Nov evening, item 10): `npm run ingest:diff` ingests the corpus on PGlite with another commit's ingest code and with the working tree's, compares every stage per document and lists text that went missing, before branch 8 re-chunks anything; read-only, no SQL change, no paid call, no app change | `claude/project-thread-bl7616` (planned `fix/ingest-diff`) → `sandbox` | Thu 24 Dec | **None: standing sandbox OK** |
+| No-search flag | Link review 3 Dec, item 1: an answer given without a search says "answered without searching" in the badge, never in green or grey; no extra model call, no change to `lib/agent/`; `eval:answers` uses the same rule | `claude/project-thread-a3maw8` (planned `fix/flag-no-search-answers`) → `sandbox` | Thu 24 Dec | **None: standing sandbox OK** |
 
 The full set was due Wed 14 Oct, with Thu 15 as buffer. M4 started a day late, on Tue 13. M5 was built on Wed 14 and merged on Thu 15. The first promotion reached production on Wed 21 Oct, and M6 ran on Wed 21 Oct. Sunday 11 is TriviaFoundry's launch, so nothing is planned here that day.
 
@@ -95,7 +96,7 @@ From nothing to the spec's four tables:
   - On the preview, `/api/health` reports Sandbox, a foreign `Origin` and `Sec-Fetch-Site: cross-site` get 403, a 500 KB text upload gets a 413, and the Mojaloop example shows rendered Markdown, labelled scores, the status line and a checked citation with no console error or 404.
 - **Polish PR:**
   - Tests show the answer header and markers for checked, unchecked and absent citations, a declined answer with no badge, and no `<sup>` text left on any Mojaloop line.
-  - On the preview, an answer that cites nothing shows "no citations" in a neutral badge with no red box.
+  - On the preview, an answer that follows a search and cites nothing shows "no citations" in a neutral badge with no red box.
   - After the merge, runs labelled Scheduled appear on the cleanup workflow page.
 - **M4:**
   - The job summary shows hit@1, hit@3, hit@5 and MRR.
@@ -117,6 +118,9 @@ From nothing to the spec's four tables:
   - In the final walk-through, a question left after its first step shows `"status":"abandoned"` in the production logs (replaced 2 Nov 2026: not reported on Vercel; see spec.md feature 10, Server log).
   - Lighthouse scores at least 90 for performance and accessibility on production.
   - The 5-minute demo has been rehearsed once end to end.
+- **No-search flag PR:**
+  - Tests show that an answer with no search behind it is never green or neutral, and that a document list, a refused search or neighbours alone don't count as a search.
+  - With a stubbed model at 1280 px and 390 px, an answer given without a search shows the amber badge and the line under it, and a searched one shows neither.
 - **Snippet PR:**
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
   - Tests show a cited sentence opening with "This", "It", "However", "these", "For example", bold Markdown, a link, or a `-`, `+`, `1.` or `a)` list marker getting the sentence before it greyed and outside the highlight; no lead-in for a sentence that opens on its own, for "Items", "Thistle", "IT", "THIS", "So-called" or "And/or", at the start of the chunk, or when the sentence before is cited; one `…` for each left-out run; the greyed lead-in and the toggle when the lead-in is the only uncited sentence; the shortened text carrying the class that hides it while the whole passage is open (the hiding itself checked in Playwright at 1280 and 390 px); and the whole chunk with no toggle when every block or none is cited.

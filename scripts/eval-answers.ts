@@ -15,6 +15,7 @@ import { postgresDb } from '../lib/db';
 import { createEmbedder } from '../lib/embed';
 import { loadQuestions, type Question } from '../lib/evals';
 import { usdPerMTok, type PricedModel } from '../lib/pricing';
+import { searched } from '../lib/run-state';
 import { bestPerSection, wholeSections } from '../lib/search';
 import { cell, quantile, recordAgent, recordRun, seconds, usd, type Deps, type Row } from './compare-models';
 import { assertFresh, corpusState, hybridSearch, K } from './eval';
@@ -26,7 +27,6 @@ export type AnswerRow = Row & { mode: EvalMode; run: number; searched: boolean; 
 
 const SAMPLE = 8;
 const MAX_FAILURES = RUNS + 1;
-const SEARCHES = ['search_documents', 'keyword_search', 'hybrid_search'];
 
 export const ONE_PASS_PROMPT = SYSTEM_PROMPT.replace(
   /How to work\n[\s\S]*?\n\n/,
@@ -70,8 +70,7 @@ const failReason = (row: Omit<AnswerRow, 'pass'>) =>
 
 const grade = (mode: EvalMode, run: number, { row, events }: Awaited<ReturnType<typeof recordRun>>): AnswerRow => {
   const steps = events.flatMap((event) => (event.type === 'step' ? [event] : []));
-  const searched = steps.some(({ tool, error }) => SEARCHES.includes(tool) && !error);
-  const graded = { ...row, mode, run, searched, saidNotFound: saysNotFound(row.answer) };
+  const graded = { ...row, mode, run, searched: mode === 'one-pass' || searched(steps), saidNotFound: saysNotFound(row.answer) };
   return { ...graded, pass: !failReason(graded) };
 };
 

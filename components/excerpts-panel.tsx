@@ -42,7 +42,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations }: { excerpts: Exc
           : citations.status === 'declined'
             ? 'Claude declined to answer, so there is no excerpt to show.'
             : citations.results.length === 0
-              ? 'This answer cites no passage, so there is no excerpt to show. The steps show what was searched.'
+              ? 'This answer cites no passage, so there is no excerpt to show. The steps show any searches that ran.'
               : "None of this answer's citations passed the check, so no excerpt is shown."}
       </p>
     )}

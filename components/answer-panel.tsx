@@ -7,7 +7,7 @@ const BADGE = { verified: 'license', warning: 'restricted', failed: 'danger', ne
 
 export const AnswerPanel = ({ run, running, problem }: { run: RunState; running: boolean; problem?: Notice }) => {
   const { citations, error, pending } = run;
-  const shown = citations && citations.status !== 'declined' ? { ...citations, ...verdict(citations) } : undefined;
+  const shown = citations && citations.status !== 'declined' ? { ...citations, ...verdict(citations, run.steps) } : undefined;
   const starts = shown?.segments.map((_, i) => shown.segments.slice(0, i).reduce((sum, { text }) => sum + text.length, 0)) ?? [];
   return (
     <section aria-label="Answer" aria-live="polite">
@@ -31,6 +31,9 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
           </div>
           {shown.status === 'cut_off' && (
             <p className="mb-2 text-sm text-amber-900 dark:text-amber-300">This answer stopped before the end and may leave parts of the question out.</p>
+          )}
+          {shown.unsearched && (
+            <p className="mb-2 text-sm text-amber-900 dark:text-amber-300">Claude did not search the documents for this answer. Treat it as unverified, including anything it says the documents do or don&apos;t cover.</p>
           )}
           {shown.tone === 'failed' && (
             <p className="mb-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">

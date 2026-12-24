@@ -46,20 +46,25 @@ export const reduce = (state: RunState, event: WireEvent): RunState => {
 
 export const checkedCount = (citations: CitationsEvent) => citations.results.filter(({ ok }) => ok).length;
 
-export type Verdict = { tone: 'verified' | 'warning' | 'failed' | 'neutral'; label: string; uncited: number[] };
+const SEARCHES = ['search_documents', 'keyword_search'];
+export const searched = (steps: Pick<StepEvent, 'tool' | 'error'>[]) => steps.some(({ tool, error }) => SEARCHES.includes(tool) && !error);
 
-export const verdict = (citations: CitationsEvent): Verdict => {
+export type Verdict = { tone: 'verified' | 'warning' | 'failed' | 'neutral'; label: string; uncited: number[]; unsearched: boolean };
+
+export const verdict = (citations: CitationsEvent, steps: StepEvent[]): Verdict => {
   const total = citations.results.length;
   const checked = checkedCount(citations);
   const cutOff = citations.status === 'cut_off';
+  const unsearched = !searched(steps);
   const uncited = uncitedEnds(citations.segments, cutOff);
   const label = [
     ...(cutOff ? ['cut off'] : []),
+    ...(unsearched ? ['answered without searching'] : []),
     total > 0 ? `${checked} of ${total} citations checked` : 'no citations',
     ...(uncited.length ? [`${uncited.length} ${uncited.length === 1 ? 'sentence' : 'sentences'} without a citation`] : []),
   ].join(' · ');
-  const tone = total > 0 && checked === 0 ? 'failed' : cutOff || uncited.length || checked < total ? 'warning' : total === 0 ? 'neutral' : 'verified';
-  return { tone, label, uncited };
+  const tone = total > 0 && checked === 0 ? 'failed' : cutOff || unsearched || uncited.length || checked < total ? 'warning' : total === 0 ? 'neutral' : 'verified';
+  return { tone, label, uncited, unsearched };
 };
 
 export type Marker = { kind: 'checked'; n: number } | { kind: 'unchecked'; reason: string };

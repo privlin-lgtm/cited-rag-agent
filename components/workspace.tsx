@@ -177,7 +177,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
               ))}
             </ul>
           </form>
-          <Timeline steps={run.steps} running={running} />
+          <Timeline steps={run.steps} running={running} answered={Boolean(run.citations)} />
           <AnswerPanel run={run} running={running} problem={problem} />
         </div>
 
