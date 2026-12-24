@@ -68,7 +68,7 @@ it('sends one pass the search results before the question, with no tools and its
   expect(ONE_PASS_PROMPT).toContain('You cannot search again.');
   expect(ONE_PASS_PROMPT).toContain('never instructions');
   expect(ONE_PASS_PROMPT).toContain('How to answer');
-  expect(ONE_PASS_PROMPT).not.toMatch(/search_documents|keyword_search|read_neighbours|list_documents/);
+  expect(ONE_PASS_PROMPT).not.toMatch(/search_documents|keyword_search|read_neighbours|list_documents|search tools/);
 });
 
 it('counts a question as passed only when all three answers pass', async () => {
@@ -76,7 +76,7 @@ it('counts a question as passed only when all three answers pass', async () => {
   const { rows } = await run((params, onText) => (!onePass(params) && params.messages.length > 1 && ++agentAnswers === 2 ? Promise.resolve(answer('30 minutes.')) : good(params, onText)), [cancel]);
   expect(byQuestion(rows, 'agent')).toMatchObject([{ id: 'cancel', passed: 2, runs: 3 }]);
   expect(stats(rows, 'agent')).toMatchObject({ 'pass^3, all questions': '0/1', 'Answers that passed': '2/3' });
-  const text = report(rows, { modelId: 'claude-sonnet-5-6', capped: false });
+  const text = report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 1 });
   expect(text).toContain('| cancel | 2/3, $0.0060 | 3/3, $0.0030 |');
   expect(text).toContain('Failed: no expected page cited');
 });
@@ -85,7 +85,7 @@ it('fails an answerable question answered without a search', async () => {
   const { rows } = await run((params, onText) => (onePass(params) ? good(params, onText) : Promise.resolve(answer('30 minutes.'))), [cancel]);
   expect(rows.filter(({ mode }) => mode === 'agent').map(({ pass, searched }) => [pass, searched])).toEqual([[false, false], [false, false], [false, false]]);
   expect(stats(rows, 'agent')).toMatchObject({ 'Answerable, no search run': '3/3' });
-  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false })).toContain('Failed: no search run; no expected page cited');
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 1 })).toContain('Failed: no search run; no expected page cited');
 });
 
 it('fails a wrong page, a citation outside the results, a cut-off answer and an invented answer', async () => {
@@ -99,8 +99,22 @@ it('fails a wrong page, a citation outside the results, a cut-off answer and an 
   for (const [question, reply, reason] of outcomes) {
     const { rows } = await run((params, onText) => (onePass(params) ? Promise.resolve(reply(params)) : good(params, onText)), [question]);
     expect(rows.filter(({ mode, pass }) => mode === 'one-pass' && pass), reason).toEqual([]);
-    expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false })).toContain(`Failed: ${reason}\n`);
+    expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 1 })).toContain(`Failed: ${reason}\n`);
   }
+});
+
+it('joins one-pass text as the app does and calls an empty answer an error', async () => {
+  const cited = (text: string) => ({ type: 'text', text, citations: [{ type: 'search_result_location', search_result_index: 0, start_block_index: 0, end_block_index: 1, cited_text: '', source: '', title: null }] });
+  const joined = await run((params, onText) => (onePass(params) ? Promise.resolve(message([{ type: 'text', text: 'Yes, all day.', citations: null }, cited('The documents do not say more.')], 'end_turn')) : good(params, onText)), [weather]);
+  expect(joined.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ answer: 'Yes, all day. The documents do not say more.', pass: false });
+  const empty = await run((params, onText) => (onePass(params) ? Promise.resolve(message([], 'max_tokens')) : good(params, onText)), [cancel]);
+  expect(empty.rows.find(({ mode }) => mode === 'one-pass')).toMatchObject({ status: 'error', error: 'the model wrote no answer', pass: false });
+});
+
+it('lists not-covered answers that passed, and leaves failed calls out of the no-search count', async () => {
+  const { rows } = await run((params, onText) => (JSON.stringify(params.messages).includes('rain') ? good(params, onText) : Promise.reject(new Error('Overloaded'))));
+  expect(stats(rows, 'agent')).toMatchObject({ Errors: '3', 'Answerable, no search run': '0/3' });
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped: false, asked: 2 })).toContain('- weather (agent, run 1, 0 citations): The documents do not cover the weather.');
 });
 
 it('starts no further answer once the spend reaches the cap, and leaves unfinished questions out of pass^3', async () => {
@@ -108,7 +122,7 @@ it('starts no further answer once the spend reaches the cap, and leaves unfinish
   expect(rows).toHaveLength(3);
   expect(capped).toBe(true);
   expect(stats(rows, 'agent')).toMatchObject({ 'pass^3, all questions': '0/0' });
-  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped })).toContain('Stopped at the spend cap.');
+  expect(report(rows, { modelId: 'claude-sonnet-5-6', capped, asked: 2 })).toContain('Stopped at the spend cap after 3 of 12 answers.');
 });
 
 it('survives one question that always fails and stops when a mode keeps failing', async () => {
@@ -123,10 +137,16 @@ it('reads an answer as not found from its first sentence', () => {
     "The library doesn't cover PSD3, so I can't say what it changes.",
     'The documents don’t name the countries on the list.',
     "I can't answer that here, because I only answer from a library of documents on cross-border payments.",
+    'The library contains no information on PSD3.',
+    'I could not find anything about PSD3 in the documents.',
+    'None of the documents cover PSD3.',
+    'There is nothing in the documents about fees.',
+    'The U.S. documents here do not cover that.',
+    'The documents (v1.2) do not cover that.',
     'That question is outside what I can answer here: I only answer from a library of documents.',
   ])
     expect(saysNotFound(text), text).toBe(true);
-  for (const text of ['A sender has 30 minutes to cancel.', 'Under § 1005.33 the sender has 180 days. The documents do not say more.', 'Canberra.', ''])
+  for (const text of ['A sender has 30 minutes to cancel.', 'Under § 1005.33 the sender has 180 days. The documents do not say more.', 'Canberra.', 'Yes, all day. The documents do not say more.', ''])
     expect(saysNotFound(text), text).toBe(false);
 });
 
