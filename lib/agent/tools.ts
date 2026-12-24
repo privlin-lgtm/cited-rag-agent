@@ -146,8 +146,9 @@ export const runTool = async ({ db, embed, scope }: ToolContext, name: string, r
      group by d.id order by d.filename`,
     [JSON.stringify([...scope])],
   );
+  const nameOf = (collection: string, filename: string) => (collection === 'corpus' ? titleOf(filename) : filename);
   return {
-    content: [text(rows.length ? rows.map((row) => `${row.id} · ${row.collection === 'corpus' ? titleOf(row.filename) : row.filename} · ${row.kind} · ${row.chunks} passages${row.replacedBy ? ` · replaced by ${row.replacedBy}` : ''}`).join('\n') : 'No documents are in scope.')],
+    content: [text(rows.length ? rows.map((row) => `${row.id} · ${nameOf(row.collection, row.filename)} · ${row.kind} · ${row.chunks} passages${row.replacedBy ? ` · replaced by ${nameOf(row.collection, row.replacedBy)}` : ''}`).join('\n') : 'No documents are in scope.')],
     entries: [],
     hits: [],
     input: {},

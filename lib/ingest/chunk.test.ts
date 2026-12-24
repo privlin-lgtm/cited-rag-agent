@@ -62,6 +62,20 @@ describe('chunkParts', () => {
     expect(chunkParts([{ locator: null, paragraphs }]).map(({ locator }) => locator)).toEqual(['lines 1–3', 'lines 5–7']);
   });
 
+  it('reads a row of many blank cells in linear time', () => {
+    const row = `| - |${'     |'.repeat(2000)} note |`;
+    const started = performance.now();
+    chunkParts([{ locator: null, paragraphs: [paragraph(`a | b\n${row}`)] }]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('never puts a table header from other lines into a text file passage', () => {
+    const section = { label: 'TABLE 1: FEES', header: 'Transfer Fee' };
+    const rows = Array.from({ length: 6 }, (_, i) => ({ ...paragraph(`${i ? '' : 'TABLE 1: FEES\nTransfer Fee\n'}Row ${i} ${'word '.repeat(120).trim()}`, 1 + i * 4), section }));
+    const chunks = chunkParts([{ locator: null, paragraphs: rows }]);
+    expect(chunks.map(({ content }) => content.includes('Transfer Fee'))).toEqual([true, false, false, false, false, false]);
+  });
+
   it('repeats the header of a Markdown table on every chunk of its rows, and cuts only between rows', () => {
     const chunks = chunkParts([{ locator: '§ Fees', paragraphs: [paragraph(table(60))] }]);
     expect(chunks.length).toBeGreaterThan(2);

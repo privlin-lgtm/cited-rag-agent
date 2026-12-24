@@ -15,7 +15,10 @@ const SEPARATORS: [RegExp, string][] = [
   [/\n/, '\n'],
   [/\s+/, ' '],
 ];
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-*:?\s*)+$/;
+const isTableRule = (row: string) => {
+  const [first, ...rest] = row.trim().replace(/^\|/, '').split('|').map((cell) => cell.trim());
+  return rest.length > 0 && /^:?-+:?$/.test(first) && rest.every((cell) => /^:?-*:?$/.test(cell));
+};
 
 const split = (text: string, limit: number): string[] => {
   if (estimateTokens(text) <= limit) return [text];
@@ -49,7 +52,7 @@ type Piece = { text: string; lines: [number, number]; header?: string };
 
 const piecesOf = (text: string, lines: [number, number], section: Section | undefined, header: string | undefined): Piece[] => {
   const rows = text.split('\n');
-  const ruled = rows.findIndex((row, i) => i > 0 && TABLE_RULE.test(row) && rows[i - 1].includes('|'));
+  const ruled = rows.findIndex((row, i) => i > 0 && isTableRule(row) && rows[i - 1].includes('|'));
   if (estimateTokens(text) <= MAX_TOKENS) return [{ text, lines, header }];
   if (ruled > 0) {
     const head = rows.slice(ruled - 1, ruled + 1).join('\n');
@@ -92,7 +95,7 @@ export const chunkParts = (parts: Part[]): Chunk[] => {
       size = 0;
     };
     for (const { text, lines, section } of paragraphs) {
-      const printed = section?.header && paragraphs.some((other) => other.section === section && other.text.split('\n').includes(section.header!));
+      const printed = locator && section?.header && paragraphs.some((other) => other.section === section && other.text.split('\n').includes(section.header!));
       for (const piece of piecesOf(text, lines, section, printed ? section.header : undefined)) {
         const tokens = estimateTokens(piece.text);
         if (items.length && ((section ?? null) !== key || size + tokens > TARGET_TOKENS || piece.header !== items[0].header)) flush();

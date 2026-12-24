@@ -35,6 +35,7 @@ describe('corpus', () => {
     const entry = (filename: string, supersedes?: string) => ({ id: filename[0], title: 'A', filename, kind: 'pdf', sourceUrl: 'https://example.test/a.pdf', licence: 'L', attribution: 'A', sha256: 'a'.repeat(64), supersedes });
     const valid = (supersedes: string) => manifestSchema.safeParse({ documents: [entry('a.pdf'), entry('b.pdf', supersedes)], licenceFiles: [] }).success;
     expect(['a.pdf', 'b.pdf', 'c.pdf'].map(valid)).toEqual([true, false, false]);
+    expect(manifestSchema.safeParse({ documents: [entry('a.pdf', 'b.pdf'), entry('b.pdf', 'a.pdf')], licenceFiles: [] }).success).toBe(false);
   });
 
   it('gives every document a unique id and a file extension that matches its kind', async () => {
