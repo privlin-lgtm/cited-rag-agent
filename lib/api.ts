@@ -7,7 +7,7 @@ import { deleteExpiredUploads, deleteUpload, listDocuments } from './documents';
 import type { Embedder } from './embed';
 import { addCost, addEmbedTokens, assertEmbedBudget, clientKey, deleteExpiredWindows, LimitError, releaseBudget, reserveBudget, reserveQuestion, reserveUpload } from './limits';
 import { costUsd, tokenCounts, type PricedModel } from './pricing';
-import type { ExcerptsEvent, WireEvent } from './run-state';
+import type { WireEvent } from './run-state';
 import { ingestUpload, MAX_UPLOAD_BYTES, UploadError } from './upload';
 
 export type ApiDeps = {
@@ -70,7 +70,7 @@ const answerWithExcerpts = async (deps: ApiDeps, question: string, scope: string
   });
   const { entries, hits, input, fallback, fallbackReason } = await runTool({ db: deps.db, embed: debited(deps.queryEmbedder, deps), scope: new Set(scope) }, 'search_documents', { query: question, k: EXCERPTS_ONLY });
   if (fallback) console.warn(`excerpts-only answer fell back to keyword search: ${fallbackReason}`);
-  const excerpts: ExcerptsEvent['excerpts'] = entries.map(({ chunkId, documentId, file, locator, blocks }, i) => ({
+  const excerpts = entries.map(({ chunkId, documentId, file, locator, blocks }, i) => ({
     n: i + 1,
     chunkId,
     documentId,

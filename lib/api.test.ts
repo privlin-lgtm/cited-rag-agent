@@ -232,10 +232,12 @@ describe('POST /api/ask', () => {
   it('counts excerpts-only answers against the 15 questions an hour', async () => {
     await addCost(fixture.db, 1, NOW);
     const embedder = vi.fn(fakeEmbedder);
-    const statuses = [];
-    for (let i = 0; i < 16; i++) statuses.push((await handleAsk(askRequest({ question: 'Anything?' }), deps({ queryEmbedder: embedder }))).status);
-    expect(statuses).toEqual([...Array(15).fill(200), 429]);
-    expect(embedder).toHaveBeenCalledTimes(15);
+    const key = clientKey(new Headers({ 'x-forwarded-for': IP }), 'ip-secret');
+    for (let i = 0; i < 14; i++) await reserveQuestion(fixture.db, key, NOW);
+    const ask = () => handleAsk(askRequest({ question: 'Anything?' }), deps({ queryEmbedder: embedder }));
+    expect((await ask()).status).toBe(200);
+    expect((await ask()).status).toBe(429);
+    expect(embedder).toHaveBeenCalledOnce();
   });
 
   it('uses keyword search for the excerpts, and says so in the step and the log, when Voyage fails', async () => {
