@@ -97,6 +97,7 @@ describe('uncitedEnds', () => {
     "A payment that isn't mentioned in the library documents must be refunded.",
     "It doesn't cover this.",
     'Try asking your bank to reverse the payment.',
+    'Try asking your bank for a refund within 60 days.',
     "I'm not providing one, but banks must refund fraud within a day.",
     "Regulation E limits your liability for unauthorised transfers, and it doesn't cover this.",
     "Your bank offers insurance, which doesn't cover this.",
@@ -256,6 +257,7 @@ describe('uncitedEnds', () => {
     "I can only answer from the documents in this library, so I haven't added the uncited general cybersecurity advice.",
     'Regulation E and the other documents did not come up for this term.',
     'The documents provide no information on this.',
+    'My search for what a transfer costs found nothing.',
     'The documents contain nothing about Zelle.',
     "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
@@ -322,6 +324,7 @@ describe('uncitedEnds', () => {
     expect(uncited([['**Never share your PIN.** '], ['The fee is $5.', true]])).toEqual(['**Never share your PIN.**']);
     expect(uncited([['1. **Cancel within 30 minutes.** '], ['The fee is $5.', true]])).toEqual(['1. **Cancel within 30 minutes.**']);
     expect(uncited([['2) **Call your bank immediately.** '], ['The fee is $5.', true]])).toEqual(['2) **Call your bank immediately.**']);
+    expect(uncited([['- **What to do.** '], ['The fee is $5.', true]])).toEqual([]);
     expect(uncited([['1. **Fee disclosure.** '], ['The fee is $5.', true]])).toEqual([]);
   });
 

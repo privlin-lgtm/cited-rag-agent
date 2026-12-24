@@ -41,7 +41,7 @@ const NOT_A_CLAIM = [
   String.raw`^I(?:'m| am) not (?:providing|adding|giving|including)\b`,
   String.raw`^I (?:don't|do not) have (?:any )?information\b`,
   String.raw`^I can (?:also )?(?:look|search|check|compare)\b`,
-  String.raw`^(?:a|my) search(?:es)? for\b(?!.*\b(?:is|are|must|should|costs?|found (?!no))\b)`,
+  String.raw`^(?:a|my) search(?:es)? for\b(?:.*\b(?:returned|found|turned up) (?:no|nothing)\b|(?!.*\b(?:is|are|must|should|costs?|found (?!no))\b))`,
   String.raw`^(?:found (?:no|nothing)|did(?:n't| not) find)\b`,
   String.raw`^(?:you (?:could|can|might) (?:also )?ask (?:next|about)|try asking (?:about|how|what|when|where|which|whether|why|if)|let me know|tell me (?:which|if|whether))\b`,
 ].map((pattern) => new RegExp(pattern, 'i'));
