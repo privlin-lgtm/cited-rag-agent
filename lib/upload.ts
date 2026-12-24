@@ -17,6 +17,14 @@ export class UploadError extends Error {
   }
 }
 
+const unreadablePdf = (error: unknown) => {
+  if (!(error instanceof Error) || !['InvalidPDFException', 'PasswordException', 'UnknownErrorException'].includes(error.name)) return error;
+  if (error.name === 'UnknownErrorException') console.error(JSON.stringify({ event: 'pdf_unreadable', message: error.message }));
+  return error.name === 'PasswordException' || /crypt|key length/i.test(error.message)
+    ? new UploadError('The PDF is protected by a password or encryption. Upload an unprotected copy.', 422)
+    : new UploadError('The PDF could not be read. It may be damaged or incomplete; try saving or downloading it again.', 422);
+};
+
 export const uploadFilename = (name: string) => {
   const base = name.split(/[\\/]/).pop()?.trim() ?? '';
   if (!/^[\w][\w .()-]{0,118}\.(?:md|pdf|txt)$/i.test(base)) throw new UploadError('The file name must be 1 to 120 characters of letters, digits, spaces, dots, dashes or brackets, ending in .md, .pdf or .txt.', 400);
@@ -29,7 +37,9 @@ export const prepareUpload = async (name: string, data: Uint8Array) => {
   if (data.length === 0) throw new UploadError('The file is empty.', 400);
   if (data.length > MAX_UPLOAD_BYTES) throw new UploadError('The file is larger than 4 MB.', 413);
   if (kind === 'pdf') {
-    const { pages, parts } = await extract('pdf', data);
+    const { pages, parts } = await extract('pdf', data).catch((error: unknown) => {
+      throw unreadablePdf(error);
+    });
     if ((pages ?? 0) > MAX_UPLOAD_PAGES) throw new UploadError(`The PDF has ${pages} pages; the limit is ${MAX_UPLOAD_PAGES}.`, 413);
     if (!parts.length) throw new UploadError('The PDF has no text. It may be scanned; OCR is out of scope.', 422);
   }
