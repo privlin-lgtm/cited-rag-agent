@@ -34,6 +34,11 @@ describe('reduce', () => {
     expect(failed.error?.message).toBe('Overloaded');
   });
 
+  it('keeps an excerpts-only answer apart from citations and errors', () => {
+    const event: WireEvent = { type: 'excerpts', error: 'Budget used up.', resetsAt: '2026-10-08T00:00:00.000Z', excerpts: [] };
+    expect(reduce({ ...initialRun, pending: 'x' }, event)).toEqual({ ...initialRun, excerptsOnly: event });
+  });
+
   it('stores the done event', () => {
     const done: WireEvent = { type: 'done', model: 'm', inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: 0.01, latencyMs: 5 };
     expect(play([done]).done).toBe(done);

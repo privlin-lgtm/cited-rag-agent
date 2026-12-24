@@ -15,11 +15,15 @@ const MAX_QUESTION = 500;
 const REPO = 'https://github.com/privlin-lgtm/cited-rag-agent';
 const CHAIN = `${REPO}/blob/HEAD/intent/2026-10-07-mvp`;
 
+const withReset = (message: string, resetsAt?: string) => {
+  const at = resetsAt ? new Date(resetsAt) : undefined;
+  return at && !Number.isNaN(at.getTime()) ? `${message} ${resetSentence(at, new Date())}` : message;
+};
+
 const apiError = async (response: Response): Promise<Notice> => {
   const body = (await response.json().catch(() => null)) as { error?: string; resetsAt?: string } | null;
   const message = body?.error ?? `The request failed (HTTP ${response.status}).`;
-  const resetsAt = body?.resetsAt ? new Date(body.resetsAt) : undefined;
-  return { message: resetsAt && !Number.isNaN(resetsAt.getTime()) ? `${message} ${resetSentence(resetsAt, new Date())}` : message, limit: response.status === 429 };
+  return { message: withReset(message, body?.resetsAt), limit: response.status === 429 };
 };
 
 export function Workspace({ env, examples, initialDocuments }: { env: string; examples: string[]; initialDocuments: DocumentView[] }) {
@@ -68,6 +72,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
             const event = JSON.parse(line) as WireEvent;
             setRun((state) => reduce(state, event));
             if (event.type === 'done') setLastDone(event);
+            if (event.type === 'excerpts') setProblem({ message: withReset(event.error, event.resetsAt), limit: true });
           }
       }
     } catch (error) {
@@ -101,7 +106,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
     await load();
   };
 
-  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? [];
+  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? run.excerptsOnly?.excerpts ?? [];
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[100rem] flex-col px-4 py-6 sm:px-6">
@@ -182,7 +187,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
         </div>
 
         <div className="lg:col-start-3 lg:row-start-1">
-          <ExcerptsPanel excerpts={excerpts} noAnswer={!run.citations && Boolean(run.error)} citations={run.citations} />
+          <ExcerptsPanel excerpts={excerpts} noAnswer={!run.citations && Boolean(run.error ?? run.excerptsOnly)} citations={run.citations} />
         </div>
 
         <div className="lg:col-start-1 lg:row-start-1">
@@ -212,7 +217,7 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
             {lastDone.cacheWriteTokens.toLocaleString('en-US')} write · ${lastDone.costUsd.toFixed(4)} · {(lastDone.latencyMs / 1000).toFixed(1)} s
           </p>
         ) : (
-          <p>No question asked yet.</p>
+          <p>No written answer yet.</p>
         )}
         <p className="mt-1 space-x-4">
           {[

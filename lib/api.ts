@@ -1,11 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { runAgent, type AgentEvent, type ModelCall } from './agent/loop';
+import { runTool } from './agent/tools';
 import type { Db } from './db';
 import { deleteExpiredUploads, deleteUpload, listDocuments } from './documents';
 import type { Embedder } from './embed';
 import { addCost, addEmbedTokens, assertEmbedBudget, clientKey, deleteExpiredWindows, LimitError, releaseBudget, reserveBudget, reserveQuestion, reserveUpload } from './limits';
 import { costUsd, tokenCounts, type PricedModel } from './pricing';
+import type { ExcerptsEvent, WireEvent } from './run-state';
 import { ingestUpload, MAX_UPLOAD_BYTES, UploadError } from './upload';
 
 export type ApiDeps = {
@@ -21,6 +23,7 @@ export type ApiDeps = {
 };
 
 const askBody = z.object({ question: z.string().trim().min(1).max(500), documentIds: z.array(z.string().max(64)).min(1).max(100).optional() });
+const EXCERPTS_ONLY = 3;
 const BODY_SLACK_BYTES = 512 * 1024;
 
 const crossSite = (request: Request) => {
@@ -57,8 +60,32 @@ const visitorSentence = (raw: string) =>
       ? 'Claude is busy right now. Please try again in a minute.'
       : 'Something went wrong while writing the answer. Please try again.';
 
-const ndjson = (events: ReadableStream<Uint8Array>) =>
+const ndjson = (events: ReadableStream<Uint8Array> | string) =>
   new Response(events, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' } });
+
+const answerWithExcerpts = async (deps: ApiDeps, question: string, scope: string[], sourceUrls: ReadonlyMap<string, string>, spent: LimitError) => {
+  const started = performance.now();
+  await assertEmbedBudget(deps.db, deps.now()).catch((error) => {
+    throw error instanceof LimitError ? spent : error;
+  });
+  const { entries, hits, input, fallback, fallbackReason } = await runTool({ db: deps.db, embed: debited(deps.queryEmbedder, deps), scope: new Set(scope) }, 'search_documents', { query: question, k: EXCERPTS_ONLY });
+  if (fallback) console.warn(`excerpts-only answer fell back to keyword search: ${fallbackReason}`);
+  const excerpts: ExcerptsEvent['excerpts'] = entries.map(({ chunkId, documentId, file, locator, blocks }, i) => ({
+    n: i + 1,
+    chunkId,
+    documentId,
+    file,
+    locator,
+    sourceUrl: sourceUrls.get(documentId) ?? null,
+    blocks: blocks.map((text) => ({ text, cited: false })),
+  }));
+  console.info(JSON.stringify({ event: 'ask', status: 'excerpts', keywordFallbacks: fallback ? 1 : 0, costUsd: 0, latencyMs: Math.round(performance.now() - started) }));
+  const events: WireEvent[] = [
+    { type: 'step', round: 1, reason: '', tool: 'search_documents', input, hits, fallback, fallbackReason },
+    { type: 'excerpts', error: spent.message, resetsAt: spent.resetsAt.toISOString(), excerpts },
+  ];
+  return ndjson(events.map((event) => `${JSON.stringify(event)}\n`).join(''));
+};
 
 export const handleAsk = (request: Request, deps: ApiDeps) =>
   guard(request, deps, async () => {
@@ -71,10 +98,17 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
     const allowed = new Set(documents.map(({ id }) => id));
     if (documentIds?.some((id) => !allowed.has(id))) return Response.json({ error: 'A selected document is not available to this session.' }, { status: 400 });
 
-    const reservedAt = deps.now();
-    await reserveBudget(deps.db, deps.budgetUsd, reservedAt);
-
+    const scope = documentIds ?? [...allowed];
     const sourceUrls = new Map(documents.flatMap(({ id, sourceUrl }) => (sourceUrl ? [[id, sourceUrl] as const] : [])));
+
+    const reservedAt = deps.now();
+    try {
+      await reserveBudget(deps.db, deps.budgetUsd, reservedAt);
+    } catch (error) {
+      if (error instanceof LimitError) return answerWithExcerpts(deps, question, scope, sourceUrls, error);
+      throw error;
+    }
+
     const started = performance.now();
     const encoder = new TextEncoder();
     let closed = false;
@@ -126,7 +160,7 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
                     await assertEmbedBudget(deps.db, deps.now());
                     return queryEmbed(texts, inputType);
                   },
-                  scope: documentIds ?? [...allowed],
+                  scope,
                   sourceUrlOf: (documentId) => sourceUrls.get(documentId) ?? null,
                   signal: abort.signal,
                 },

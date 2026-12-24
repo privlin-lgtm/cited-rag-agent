@@ -68,6 +68,36 @@ describe('AnswerPanel problems and errors', () => {
   });
 });
 
+describe('AnswerPanel excerpts-only answer', () => {
+  const problem: Notice = { message: "The demo's question budget for today is used up. You can try again at 02:00.", limit: true };
+  const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Thirty minutes.', cited: false }] };
+  const answer = (excerpts: Excerpt[]) =>
+    renderToStaticMarkup(
+      <AnswerPanel run={{ ...initialRun, steps: [step()], excerptsOnly: { type: 'excerpts', error: 'x', resetsAt: '2026-10-08T00:00:00.000Z', excerpts } }} running={false} problem={problem} />,
+    );
+
+  it('is labelled as excerpts in the amber badge, under the limit notice, with no citation count', () => {
+    const html = answer([excerpt]);
+    expect(html).toContain('You can try again at 02:00.');
+    expect(html).toContain('>excerpts, not a written answer<');
+    expect(html).toContain('They may not answer your question.');
+    expect(html).toContain('amber');
+    expect(html).not.toMatch(/green|emerald|citations? checked|no citations|bg-red-50/);
+  });
+
+  it('says so when the search found nothing', () => {
+    expect(answer([])).toContain('found no matching passage');
+    expect(answer([])).not.toContain('closest matches');
+  });
+
+  it('shows whole passages with nothing highlighted, under a heading that says no answer was generated', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt]} noAnswer />);
+    expect(html).toContain('Retrieved passages (no answer generated)');
+    expect(html).toContain('Thirty minutes.');
+    expect(html).not.toContain('<mark');
+  });
+});
+
 describe('DocumentsPanel upload notice', () => {
   const panel = (uploadError: Notice) =>
     renderToStaticMarkup(<DocumentsPanel documents={[]} selected={new Set()} onToggle={() => {}} onToggleAll={() => {}} onUpload={() => {}} onDelete={() => {}} uploading={false} uploadError={uploadError} />);

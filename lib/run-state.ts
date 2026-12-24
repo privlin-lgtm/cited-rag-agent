@@ -24,9 +24,11 @@ export type CitationsEvent = {
 
 export type ErrorEvent = { type: 'error'; message: string; excerpts: Excerpt[] };
 
-export type WireEvent = StepEvent | { type: 'answer'; text: string } | CitationsEvent | ErrorEvent | DoneEvent;
+export type ExcerptsEvent = { type: 'excerpts'; error: string; resetsAt: string; excerpts: Excerpt[] };
 
-export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; done?: DoneEvent };
+export type WireEvent = StepEvent | ExcerptsEvent | { type: 'answer'; text: string } | CitationsEvent | ErrorEvent | DoneEvent;
+
+export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; excerptsOnly?: ExcerptsEvent; done?: DoneEvent };
 
 export const initialRun: RunState = { steps: [], pending: '' };
 
@@ -40,6 +42,8 @@ export const reduce = (state: RunState, event: WireEvent): RunState => {
       return { ...state, citations: event, pending: '' };
     case 'error':
       return { ...state, error: event, pending: '' };
+    case 'excerpts':
+      return { ...state, excerptsOnly: event, pending: '' };
     case 'done':
       return { ...state, done: event };
   }
