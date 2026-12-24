@@ -34,6 +34,14 @@ describe('uncitedEnds', () => {
     'I only answer from these documents: use strong passwords.',
     "I've left out the security tip, which is to use strong passwords.",
     "I've left out the tip to use strong passwords.",
+    "The documents don't cover this and banks must keep documents for five years.",
+    'I found nothing on this and banks must check documents within 10 days.',
+    'The library has a rule that providers must refund within 10 days.',
+    'The library holds that a provider must refund you.',
+    "I can't tell which banks take part, but they don't provide refunds after 30 minutes.",
+    "I couldn't find the banks' fees, but they don't give refunds after 30 minutes.",
+    'The only document in scope requires banks to refund you immediately.',
+    'The recipient bank holding incomplete documents does not provide a refund.',
     'The results were a 40% drop in fraud.',
     'The provider says the document does not state its fees.',
     'A search of the account is required before the bank says it found nothing.',
@@ -118,6 +126,8 @@ describe('uncitedEnds', () => {
     'A search for "aggregate" in the rule text, the compliance guide and the examination procedures returned nothing.',
     'I was unable to find this in the documents.',
     "However, the documents don't say who pays.",
+    'I searched for PSD3 rules and checked the document list.',
+    'The library has the CFPB guide, the Regulation E text and PSD2.',
     "I can't answer this, because they don't include the text of 12 CFR 1005.11.",
   ])('does not mark %s', (text) => {
     expect(flagged(text)).toBe(0);
@@ -139,6 +149,9 @@ describe('uncitedEnds', () => {
 
   it.each([
     'For general security, use strong, unique passwords with multi-factor authentication and keep your software up to date.',
+    'Three conditions apply (you must report within 60 days).',
+    'It depends on where your account is (US banks must refund within 10 days).',
+    'The rule has exceptions (transfers under $15 are excluded).',
     'Use strong passwords.',
     'Fees are waived.',
     'The limit is 30 days.',
