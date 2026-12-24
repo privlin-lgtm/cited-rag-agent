@@ -1,10 +1,14 @@
 import type { Notice } from '../lib/notice';
-import { header, checkedCount, markers, type RunState } from '../lib/run-state';
+import { markers, verdict, type RunState, type Verdict } from '../lib/run-state';
 import { Badge } from './ui/badge';
 import { Prose } from './prose';
 
+const BADGE = { verified: 'license', warning: 'restricted', failed: 'danger', neutral: 'default' } as const satisfies Record<Verdict['tone'], string>;
+
 export const AnswerPanel = ({ run, running, problem }: { run: RunState; running: boolean; problem?: Notice }) => {
   const { citations, error, pending } = run;
+  const shown = citations && citations.status !== 'declined' ? { ...citations, ...verdict(citations) } : undefined;
+  const starts = shown?.segments.map((_, i) => shown.segments.slice(0, i).reduce((sum, { text }) => sum + text.length, 0)) ?? [];
   return (
     <section aria-label="Answer" aria-live="polite">
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Answer</h2>
@@ -20,33 +24,44 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
         </p>
       )}
       {citations?.status === 'declined' && <p className="rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700">Claude declined to answer this question.</p>}
-      {citations && citations.status !== 'declined' && (
+      {shown && (
         <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge variant={citations.results.length === 0 ? 'default' : checkedCount(citations) > 0 ? 'license' : 'danger'}>{header(citations)}</Badge>
-            {citations.status === 'cut_off' && <Badge variant="restricted">cut off</Badge>}
+          <div className="mb-2">
+            <Badge variant={BADGE[shown.tone]}>{shown.label}</Badge>
           </div>
-          {citations.results.length > 0 && checkedCount(citations) === 0 && (
+          {shown.status === 'cut_off' && (
+            <p className="mb-2 text-sm text-amber-900 dark:text-amber-300">This answer stopped before the end and may leave parts of the question out.</p>
+          )}
+          {shown.tone === 'failed' && (
             <p className="mb-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
               This answer has no checked citation. Treat it as unverified.
             </p>
           )}
           <Prose
             className="text-[15px] leading-relaxed"
-            pieces={citations.segments.flatMap((segment, i) => [
-              segment.text,
-              ...markers(citations, segment.refs).map((marker, j) =>
-                marker.kind === 'checked' ? (
-                  <a key={`${i}-${j}`} href={`#excerpt-${marker.n}`} className="mx-0.5 align-super text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300">
-                    [{marker.n}]
-                  </a>
-                ) : (
-                  <Badge key={`${i}-${j}`} variant="danger" className="mx-0.5" title={`The check failed: ${marker.reason}`}>
-                    unchecked
-                  </Badge>
+            pieces={shown.segments.flatMap((segment, i) => {
+              const cuts = shown.uncited.map((end) => end - starts[i]).filter((end) => end > 0 && end <= segment.text.length);
+              return [
+                ...cuts.flatMap((end, c) => [
+                  segment.text.slice(cuts[c - 1] ?? 0, end),
+                  <Badge key={`${i}-uncited-${c}`} variant="restricted" className="mx-1" title="No passage is cited for this sentence.">
+                    no citation
+                  </Badge>,
+                ]),
+                segment.text.slice(cuts.at(-1) ?? 0),
+                ...markers(shown, segment.refs).map((marker, j) =>
+                  marker.kind === 'checked' ? (
+                    <a key={`${i}-${j}`} href={`#excerpt-${marker.n}`} className="mx-0.5 align-super text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+                      [{marker.n}]
+                    </a>
+                  ) : (
+                    <Badge key={`${i}-${j}`} variant="danger" className="mx-0.5" title={`The check failed: ${marker.reason}`}>
+                      unchecked
+                    </Badge>
+                  ),
                 ),
-              ),
-            ])}
+              ];
+            })}
           />
         </div>
       )}
