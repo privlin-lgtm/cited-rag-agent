@@ -32,7 +32,7 @@ export const inputs = {
 export type ToolName = keyof typeof inputs;
 
 const descriptions: Record<ToolName, string> = {
-  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best passages with their file and location.',
+  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best passages with their file and location. A result title that ends in "keyword match" means semantic search was unavailable and words were matched instead, so passages that use other words can be missing: before you conclude that the documents do not cover the question, try keyword_search with terms the documents would use.',
   keyword_search: 'Exact-term search over the documents in scope, for section numbers, defined terms and phrases. All plain terms must appear, so send one to three exact terms or a quoted phrase, and write OR between alternatives.',
   read_neighbours: 'Read the passages just before and after a passage, when a search result is cut off. Pass the chunk id from the result source.',
   list_documents: 'List the documents in scope with their ids, titles and sizes.',
@@ -68,11 +68,11 @@ export const asRun = (input: unknown, found: (Omit<Hit, 'score'> & { score: numb
       ? usable.map(({ hit, blocks }) => ({
           type: 'search_result' as const,
           source: `chunk:${hit.id}`,
-          title: `${hit.filename} · ${hit.locator}`,
+          title: `${hit.filename} · ${hit.locator}${extra.fallback ? ' · keyword match' : ''}`,
           content: blocks.map(text),
           citations: { enabled: true },
         }))
-      : [text('No matching passages.')],
+      : [text(extra.fallback ? 'No matching passages. Semantic search was unavailable, so only passages that share words with the query could be found.' : 'No matching passages.')],
     entries: usable.map(({ hit, blocks }) => ({ chunkId: hit.id, documentId: hit.documentId, file: hit.filename, locator: hit.locator, score: hit.score, blocks })),
     hits: usable.map(({ hit }) => ({ file: hit.filename, locator: hit.locator, score: hit.score })),
     input,

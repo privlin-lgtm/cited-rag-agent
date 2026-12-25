@@ -141,6 +141,10 @@ From nothing to the spec's four tables:
   - Tests show a pruning run stopping with nothing changed when the document's file is still committed, when it would remove more documents than the manifest keeps, and on an empty manifest, and removing nothing when an ingest fails.
   - A test shows the evals stopping on a corpus document that is not in the manifest.
   - `npm run smoke:sql` passes against a throwaway Postgres with pgvector. It runs on no live database before the merge.
+- **Agent result notes PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
+  - Tests show the model told of a keyword fallback in the result titles and in an empty result, no text added after the tool results, and unchanged titles when the query was embedded.
+  - Tests show an `end_turn` with no answer text ending in an error that keeps the retrieved passages, also after the spending stop.
 - **Version questions PR:**
   - A test shows every expected page or line range of the three version questions carrying the date of the change, and both limits for the two safe-harbor questions.
   - The hand-check fixture holds a corpus quote for each, unchecked.
