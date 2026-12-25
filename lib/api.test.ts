@@ -343,6 +343,15 @@ describe('POST /api/ask', () => {
     expect(await spent('anthropic:usd')).toBe(400);
   });
 
+  it.each([
+    ['an answer that reaches max_tokens', () => reply([text('A sender can')], 'max_tokens'), 'cut_off'],
+    ['a failed model call', () => new Error('Overloaded'), 'error'],
+  ])('logs that the spending stop refused a search when the run then ends in %s', async (_, last, status) => {
+    script = (calls) => (calls.length === 1 ? costing(RESERVE_MICRO_USD / 1e6, reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 3 })], 'tool_use')) : last());
+    await events(await handleAsk(askRequest({ question: 'How long to cancel?' }), deps()));
+    expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ event: 'ask', status, stopped: 'spending' });
+  });
+
   it('stops searching once the run has spent its hold, sends the answer as cut off, and leaves the actual cost in the window', async () => {
     script = (calls) =>
       calls.length === 1
@@ -488,6 +497,21 @@ describe('POST /api/upload', () => {
     expect(await fixture.db.query("select d.id::text as id, c.content from documents d join chunks c on c.document_id = d.id where d.collection like 'upload:%'")).toEqual([
       { id: earlier.id, content: 'Refunds arrive within 30 days.' },
     ]);
+  });
+
+  it.each([
+    ['only blank space', 'notes.txt', ' \n\t\n'],
+    ['only NUL characters', 'notes.txt', '\0\0\0'],
+    ['only front matter', 'notes.md', '---\ntitle: Refunds\n---\n'],
+    ['only an image', 'notes.md', '![Refund chart](chart.png)\n'],
+  ])('answers a text file that holds %s with a 422, embeds nothing and keeps the earlier upload of that name', async (_name, filename, content) => {
+    const earlier = await ingestUpload(fixture.db, fakeEmbedder, 'sess1', filename, new TextEncoder().encode('Refunds arrive within 30 days.'));
+    const embedder = vi.fn(fakeEmbedder);
+    const response = await handleUpload(uploadRequest(filename, content), deps({ documentEmbedder: embedder }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'The file has no text to search.' });
+    expect(embedder).not.toHaveBeenCalled();
+    expect(await fixture.db.query("select id::text as id from documents where collection like 'upload:%'")).toEqual([{ id: earlier.id }]);
   });
 
   it('rejects a missing file, a wrong type, an empty file, a file over 4 MB, a scanned PDF and a PDF over 40 pages', async () => {
