@@ -40,7 +40,7 @@ export const ExcerptsPanel = ({ excerpts, noAnswer, citations, earlier }: { exce
       {excerpts.length === 0 && (
         <p className="text-sm text-zinc-500">
           {noAnswer
-            ? 'No passage was retrieved.'
+            ? 'No passage to show. The steps list what any search found.'
             : !citations
               ? 'The passages behind each checked citation appear here, with the cited sentences highlighted.'
               : citations.status === 'declined'

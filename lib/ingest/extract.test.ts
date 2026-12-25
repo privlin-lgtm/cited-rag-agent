@@ -50,6 +50,39 @@ describe('extract', () => {
     expect(parts[0].locator).toBe('§ Linked code');
   });
 
+  it('reads a heading without its closing # marks, and shortens a long one in the path but not in the text', async () => {
+    const long = 'Refunds '.repeat(40).trim();
+    const { parts } = await extract('md', bytes(`# Fees ##\nOne.\n\n## C#\nTwo.\n\n### # \nThree.\n\n# ${long}\nFour.`));
+    expect(parts.map(({ locator }) => locator)).toEqual(['§ Fees', '§ Fees › C', '§ Fees › C › #', `§ ${long.slice(0, 120).trimEnd()}`]);
+    expect(parts[3].paragraphs[0].text).toBe(`# ${long}\nFour.`);
+  });
+
+  it('leaves no space at the end of a shortened heading', async () => {
+    const { parts } = await extract('md', bytes(`# ${'a'.repeat(119)} b\nOne.\n\n## c\nTwo.`));
+    expect(parts[1].locator).toBe(`§ ${'a'.repeat(119)} › c`);
+  });
+
+  it('drops an emoji that the heading limit would cut in half', async () => {
+    const { parts } = await extract('md', bytes(`# ${'a'.repeat(119)}😀 more\nBody.`));
+    expect(parts[0].locator).toBe(`§ ${'a'.repeat(119)}`);
+  });
+
+  it.each([...' #[]()!`*_-|'])('parses a long heading of repeated %j characters', async (char) => {
+    const line = `# a${char.repeat(char === ' ' ? 8_000 : 200_000)}b`;
+    const { parts } = await extract('md', bytes(`${line}\nBody.`));
+    expect(parts).toHaveLength(1);
+    expect(parts[0].locator!.length).toBeLessThanOrEqual(122);
+    expect(parts[0].paragraphs).toEqual([{ text: `${line}\nBody.`, lines: [1, 2] }]);
+  });
+
+  it('parses a document of many headings, with and without text between them', async () => {
+    const count = 50_000;
+    expect((await extract('md', bytes('# a\n'.repeat(count)))).parts).toHaveLength(1);
+    const { parts } = await extract('md', bytes(`# ${'t'.repeat(1_000)}\n${'## a\nb\n'.repeat(count)}`));
+    expect(parts).toHaveLength(count);
+    expect(parts[count - 1].locator).toBe(`§ ${'t'.repeat(120)} › a`);
+  });
+
   it('splits plain text into paragraphs with their line numbers', async () => {
     const { pages, parts } = await extract('txt', bytes('One\ntwo\n\nThree\n\n\nFour\r\n'));
     expect(pages).toBeNull();
