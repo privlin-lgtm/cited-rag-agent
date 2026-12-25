@@ -5,7 +5,7 @@ import type { Db } from './db';
 import { deleteExpiredUploads, deleteUpload, listDocuments } from './documents';
 import type { Embedder } from './embed';
 import { addCost, addEmbedTokens, assertEmbedBudget, clientKey, deleteExpiredWindows, LimitError, releaseBudget, reserveBudget, reserveQuestion, reserveUpload } from './limits';
-import { costUsd, type PricedModel } from './pricing';
+import { costUsd, tokenCounts, type PricedModel } from './pricing';
 import { ingestUpload, MAX_UPLOAD_BYTES, UploadError } from './upload';
 
 export type ApiDeps = {
@@ -100,16 +100,11 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
           };
           const totals = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
           let cost = 0;
-          const run = { status: 'error' as 'complete' | 'cut_off' | 'declined' | 'error' | 'abandoned', rounds: 0, toolCalls: 0, keywordFallbacks: 0 };
+          const run = { status: 'error' as 'complete' | 'cut_off' | 'declined' | 'error' | 'abandoned', rounds: 0, toolCalls: 0, keywordFallbacks: 0, stopped: undefined as 'spending' | undefined };
           const result = () => ({ model: deps.model.id, ...totals, costUsd: cost, latencyMs: Math.round(performance.now() - started) });
           let recording: Promise<unknown> = Promise.resolve();
           const record = ({ anthropic: usage }: Extract<AgentEvent, { type: 'usage' }>) => {
-            const counts = {
-              inputTokens: usage.input_tokens,
-              outputTokens: usage.output_tokens,
-              cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-              cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-            };
+            const counts = tokenCounts(usage);
             const usd = costUsd(deps.model.id, counts);
             cost += usd;
             for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += counts[key];
@@ -143,6 +138,7 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
                   if (event.type === 'step') {
                     run.rounds = event.round;
                     run.toolCalls++;
+                    run.stopped = event.stopped;
                     if (event.fallback) {
                       run.keywordFallbacks++;
                       console.warn(`${event.tool} fell back to keyword search: ${event.fallbackReason}`);

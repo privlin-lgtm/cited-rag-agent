@@ -88,8 +88,8 @@ describe('AnswerPanel citation header and markers', () => {
   const NOT_CHECKED = 'This answer has no checked citation. Treat it as unverified.';
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const failed: CitationCheck = { ok: false, reason: 'text' };
-  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete', steps = [step()]) =>
-    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps, citations: { type: 'citations', status, segments, results, excerpts: [] } }} running={false} />);
+  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete', steps = [step()], stopped?: CitationsEvent['stopped']) =>
+    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps, citations: { type: 'citations', status, stopped, segments, results, excerpts: [] } }} running={false} />);
   const badge = (html: string, text: string) => html.match(new RegExp(`<span class="([^"]*)">${text}</span>`))?.[1];
   const count = (html: string, needle: string) => html.split(needle).length - 1;
 
@@ -136,6 +136,13 @@ describe('AnswerPanel citation header and markers', () => {
     const html = answer([], [{ text: 'The documents do not cover this. The', refs: [] }], 'cut_off');
     expect(badge(html, 'cut off · no citations')).toContain('bg-amber-50');
     expect(html).toContain(STOPPED);
+  });
+
+  it('says searching stopped, not the answer, when the question reached its spending limit', () => {
+    const html = answer([checked], [{ text: 'Thirty minutes.', refs: [0] }], 'cut_off', [step()], 'spending');
+    expect(badge(html, 'cut off · 1 of 1 citations checked')).toContain('bg-amber-50');
+    expect(html).toContain('Searching stopped at the spending limit for one question, so this answer may leave parts of the question out.');
+    expect(html).not.toContain(STOPPED);
   });
 
   it("marks the uncited security tip and turns the badge amber (the answer recorded for Yuval's test 6)", () => {

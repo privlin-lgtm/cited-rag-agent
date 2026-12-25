@@ -30,7 +30,9 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
             <Badge variant={BADGE[shown.tone]}>{shown.label}</Badge>
           </div>
           {shown.status === 'cut_off' && (
-            <p className="mb-2 text-sm text-amber-900 dark:text-amber-300">This answer stopped before the end and may leave parts of the question out.</p>
+            <p className="mb-2 text-sm text-amber-900 dark:text-amber-300">
+              {shown.stopped ? 'Searching stopped at the spending limit for one question, so this answer' : 'This answer stopped before the end and'} may leave parts of the question out.
+            </p>
           )}
           {shown.unsearched && (
             <p className="mb-2 text-sm text-amber-900 dark:text-amber-300">Claude did not search the documents for this answer. Treat it as unverified, including anything it says the documents do or don&apos;t cover.</p>
