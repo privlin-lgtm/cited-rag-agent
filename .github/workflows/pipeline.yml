@@ -104,3 +104,24 @@ jobs:
             echo "::error::/api/health does not report the newest migration, $newest"
             exit 1
           fi
+      - name: Remove corpus documents that left the manifest
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+        run: |
+          remote=$(git ls-remote --exit-code origin "refs/heads/$GITHUB_REF_NAME")
+          head=${remote%%$'\t'*}
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "Nothing removed: this run is on $GITHUB_SHA and $GITHUB_REF_NAME is at $head." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          status=0
+          npm run --silent ingest:corpus -- --prune > "$RUNNER_TEMP/prune.txt" || status=$?
+          cat "$RUNNER_TEMP/prune.txt"
+          {
+            echo '### Remove documents that left the manifest'
+            echo '```'
+            cat "$RUNNER_TEMP/prune.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

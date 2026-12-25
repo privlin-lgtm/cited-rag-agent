@@ -136,6 +136,11 @@ From nothing to the spec's four tables:
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
   - Tests show every expected passage in `evals/prompt-checks.json` exists in the corpus, and the comparison output naming the source, or the failure, of each citation beside its text.
   - One paid `npm run compare:models -- --prompt-checks` run, read by hand on both models: neither outside-advice answer supplies outside advice, the cryptographic-binding answer opens with Article 97(2) and doesn't contradict itself, and the three controls stay correct.
+- **Removed documents PR:**
+  - Tests show a corpus document that left the manifest reported and kept without `--prune`, and with it deleted with its passages and gone from keyword search, an upload with the same filename kept, and only the new text left after a document changes in place.
+  - Tests show a pruning run stopping with nothing changed when the document's file is still committed, when it would remove more documents than the manifest keeps, and on an empty manifest, and removing nothing when an ingest fails.
+  - A test shows the evals stopping on a corpus document that is not in the manifest.
+  - `npm run smoke:sql` passes against a throwaway Postgres with pgvector. It runs on no live database before the merge.
 - **Agent result notes PR:**
   - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
   - Tests show the model told of a keyword fallback in the result titles and in an empty result, no text added after the tool results, and unchanged titles when the query was embedded.
