@@ -90,9 +90,9 @@ describe('AnswerPanel excerpts-only answer', () => {
     expect(answer([])).not.toContain('closest matches');
   });
 
-  it('says no passage was retrieved, not the idle hint, when there is neither an answer nor a passage', () => {
+  it('says there is no passage to show, not the idle hint and not that nothing was found, when there is neither an answer nor a passage', () => {
     const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[]} noAnswer />);
-    expect(html).toContain('No passage was retrieved.');
+    expect(html).toContain('No passage to show. The steps list what any search found.');
     expect(html).not.toContain('appear here');
   });
 
