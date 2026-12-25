@@ -1,17 +1,18 @@
 import type { Notice } from '../lib/notice';
-import { markers, verdict, type RunState, type Verdict } from '../lib/run-state';
+import { excerptId, markers, verdict, type RunState, type Verdict } from '../lib/run-state';
 import { Badge } from './ui/badge';
 import { Prose } from './prose';
 
 const BADGE = { verified: 'license', warning: 'restricted', failed: 'danger', neutral: 'default' } as const satisfies Record<Verdict['tone'], string>;
 
-export const AnswerPanel = ({ run, running, problem }: { run: RunState; running: boolean; problem?: Notice }) => {
-  const { citations, error, pending } = run;
+export const AnswerPanel = ({ run, running, problem, earlier }: { run: RunState; running: boolean; problem?: Notice; earlier?: number }) => {
+  const Heading = earlier ? 'h4' : 'h2';
+  const { citations, error, excerptsOnly, pending } = run;
   const shown = citations && citations.status !== 'declined' ? { ...citations, ...verdict(citations, run.steps) } : undefined;
   const starts = shown?.segments.map((_, i) => shown.segments.slice(0, i).reduce((sum, { text }) => sum + text.length, 0)) ?? [];
   return (
-    <section aria-label="Answer" aria-live="polite">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Answer</h2>
+    <section aria-label={earlier ? `Answer to question ${earlier}` : 'Answer'} aria-live={earlier ? undefined : 'polite'}>
+      <Heading className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Answer</Heading>
       {problem && (
         <p
           className={
@@ -22,6 +23,16 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
         >
           {problem.message}
         </p>
+      )}
+      {excerptsOnly && (
+        <div className="mt-3 text-sm">
+          <Badge variant="restricted">excerpts, not a written answer</Badge>
+          <p className="mt-2">
+            {excerptsOnly.length > 0
+              ? 'Claude did not write an answer. The retrieved passages are the closest matches from one search of the documents, word for word. They may not answer your question.'
+              : 'Claude did not write an answer, and one search of the documents found no matching passage.'}
+          </p>
+        </div>
       )}
       {citations?.status === 'declined' && <p className="rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700">Claude declined to answer this question.</p>}
       {shown && (
@@ -56,7 +67,7 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
                 segment.text.slice(cuts.at(-1) ?? 0),
                 ...markers(shown, segment.refs).map((marker, j) =>
                   marker.kind === 'checked' ? (
-                    <a key={`${i}-${j}`} href={`#excerpt-${marker.n}`} className="mx-0.5 align-super text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300">
+                    <a key={`${i}-${j}`} href={`#${excerptId(marker.n, earlier)}`} className="mx-0.5 align-super text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300">
                       [{marker.n}]
                     </a>
                   ) : (
