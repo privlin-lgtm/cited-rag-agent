@@ -107,7 +107,7 @@ describe('a corpus document that left the manifest', () => {
 
   it('stops on an empty manifest', async () => {
     listing();
-    await expect(ingestCorpus(own, fakeEmbedder, undefined, { prune: true })).rejects.toThrow();
+    await expect(ingestCorpus(own, fakeEmbedder, undefined, { prune: true })).rejects.toThrow(/Nothing was changed/);
     expect(await stored()).toEqual([LOOKUP, SETTLEMENT]);
   });
 

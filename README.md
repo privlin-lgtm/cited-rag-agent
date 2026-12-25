@@ -90,7 +90,7 @@ Vercel keeps earlier production deployments, so going back is quick. Pick by wha
 **What a rollback leaves alone:**
 
 - **The database.** Migrations are additive, so older code works with the newer schema. When a reverted change added a migration, keep its file: the Release run fails if the database's newest migration is not the newest file.
-- **The corpus.** If the release changed the corpus or `INGEST_VERSION`, an Instant Rollback runs the older code on the newer passages. If the embedding model changed too, semantic search will be poor until the revert is released. The Release run of the revert ingests the changed documents again and removes a document the release added. If the release removed a document, the older code runs without it until the revert is released.
+- **The corpus.** If the release changed the corpus or `INGEST_VERSION`, an Instant Rollback runs the older code on the newer passages. If the embedding model changed too, semantic search will be poor until the revert is released. The Release run of the revert ingests the changed documents again and removes a document the release added. If the release removed a document, the older code runs without it until the revert is released. A Release run that finishes while the live address still shows the older deployment also removes the documents its manifest dropped.
 - **`ANTHROPIC_MODEL`.** An Instant Rollback doesn't change the setting. Before a revert to code that predates a model reaches an environment, set the variable there, for Preview as well as Production, to a model that code lists.
 
 Vercel's documentation: [Instant Rollback](https://vercel.com/docs/instant-rollback) and [environment variables](https://vercel.com/docs/environment-variables).
