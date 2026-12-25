@@ -26,7 +26,9 @@ export type ErrorEvent = { type: 'error'; message: string; excerpts: Excerpt[] }
 
 export type WireEvent = StepEvent | { type: 'answer'; text: string } | CitationsEvent | ErrorEvent | DoneEvent;
 
-export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; done?: DoneEvent };
+export type ExcerptsOnly = { step: StepEvent; excerpts: Excerpt[] };
+
+export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; excerptsOnly?: Excerpt[]; done?: DoneEvent };
 
 export const initialRun: RunState = { steps: [], pending: '' };
 

@@ -6,7 +6,7 @@ import { Prose } from './prose';
 const BADGE = { verified: 'license', warning: 'restricted', failed: 'danger', neutral: 'default' } as const satisfies Record<Verdict['tone'], string>;
 
 export const AnswerPanel = ({ run, running, problem }: { run: RunState; running: boolean; problem?: Notice }) => {
-  const { citations, error, pending } = run;
+  const { citations, error, excerptsOnly, pending } = run;
   const shown = citations && citations.status !== 'declined' ? { ...citations, ...verdict(citations, run.steps) } : undefined;
   const starts = shown?.segments.map((_, i) => shown.segments.slice(0, i).reduce((sum, { text }) => sum + text.length, 0)) ?? [];
   return (
@@ -22,6 +22,16 @@ export const AnswerPanel = ({ run, running, problem }: { run: RunState; running:
         >
           {problem.message}
         </p>
+      )}
+      {excerptsOnly && (
+        <div className="mt-3 text-sm">
+          <Badge variant="restricted">excerpts, not a written answer</Badge>
+          <p className="mt-2">
+            {excerptsOnly.length > 0
+              ? 'Claude did not write an answer. The retrieved passages are the closest matches from one search of the documents, word for word. They may not answer your question.'
+              : 'Claude did not write an answer, and one search of the documents found no matching passage.'}
+          </p>
+        </div>
       )}
       {citations?.status === 'declined' && <p className="rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700">Claude declined to answer this question.</p>}
       {shown && (
