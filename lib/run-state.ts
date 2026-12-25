@@ -83,3 +83,11 @@ export const markers = (citations: CitationsEvent, refs: number[]): Marker[] => 
     return [{ kind: 'checked', n: result.excerpt }];
   });
 };
+
+export const passages = ({ citations, error, excerptsOnly }: RunState) => ({
+  excerpts: citations?.excerpts ?? error?.excerpts ?? excerptsOnly ?? [],
+  noAnswer: !citations && Boolean(error ?? excerptsOnly),
+  citations,
+});
+
+export const excerptId = (n: number, earlier?: number) => (earlier ? `question-${earlier}-excerpt-${n}` : `excerpt-${n}`);

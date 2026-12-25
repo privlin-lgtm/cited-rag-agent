@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { DocumentView } from '../lib/documents';
 import { resetSentence, type Notice } from '../lib/notice';
-import { initialRun, reduce, type DoneEvent, type ExcerptsOnly, type RunState, type WireEvent } from '../lib/run-state';
+import { initialRun, passages, reduce, type DoneEvent, type ExcerptsOnly, type RunState, type WireEvent } from '../lib/run-state';
 import { AnswerPanel } from './answer-panel';
 import { DocumentsPanel } from './documents-panel';
+import { EarlierQuestions, type EarlierQuestion } from './earlier-questions';
 import { ExcerptsPanel } from './excerpts-panel';
 import { Timeline } from './timeline';
 import { Badge } from './ui/badge';
@@ -26,12 +27,19 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
   const [documents, setDocuments] = useState<DocumentView[]>(initialDocuments);
   const [selected, setSelected] = useState<Set<string>>(new Set(initialDocuments.map(({ id }) => id)));
   const [question, setQuestion] = useState('');
+  const [asked, setAsked] = useState('');
+  const [earlier, setEarlier] = useState<EarlierQuestion[]>([]);
+  const form = useRef<HTMLFormElement>(null);
   const [run, setRun] = useState<RunState>(initialRun);
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<Notice>();
   const [lastDone, setLastDone] = useState<DoneEvent>();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<Notice>();
+
+  useLayoutEffect(() => {
+    if (running && earlier.length > 0) form.current?.scrollIntoView({ block: 'start' });
+  }, [running, earlier.length]);
 
   const load = async () => {
     const response = await fetch('/api/documents');
@@ -45,6 +53,8 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
     const trimmed = text.trim();
     if (!trimmed || running || selected.size === 0) return;
     setRunning(true);
+    if (run.citations || run.error || run.excerptsOnly) setEarlier([...earlier, { question: asked, run, problem }]);
+    setAsked(trimmed);
     setRun(initialRun);
     setProblem(undefined);
     try {
@@ -105,8 +115,6 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
     await load();
   };
 
-  const excerpts = run.citations?.excerpts ?? run.error?.excerpts ?? run.excerptsOnly ?? [];
-
   return (
     <div className="mx-auto flex min-h-screen max-w-[100rem] flex-col px-4 py-6 sm:px-6">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -127,85 +135,99 @@ export function Workspace({ env, examples, initialDocuments }: { env: string; ex
         </div>
       </header>
 
-      <main className="grid flex-1 gap-8 lg:grid-cols-[17rem_minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void ask(question);
-            }}
-          >
-            <label htmlFor="question" className="sr-only">
-              Your question
-            </label>
-            <textarea
-              id="question"
-              value={question}
-              maxLength={MAX_QUESTION}
-              rows={2}
-              placeholder="Ask about remittance rules, PSD2 or Mojaloop…"
-              className="w-full resize-y rounded-lg border border-zinc-300 bg-transparent p-3 text-[15px] focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-zinc-700"
-              onChange={(event) => setQuestion(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  void ask(question);
-                }
+      <main className="flex-1">
+        <EarlierQuestions earlier={earlier} />
+        <div className="grid gap-8 lg:grid-cols-[17rem_minmax(0,1fr)_22rem]">
+          <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
+            <form
+              ref={form}
+              className="scroll-mt-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void ask(question);
               }}
+            >
+              <label htmlFor="question" className="sr-only">
+                Your question
+              </label>
+              <textarea
+                id="question"
+                aria-describedby="question-note"
+                value={question}
+                maxLength={MAX_QUESTION}
+                rows={2}
+                placeholder="Ask about remittance rules, PSD2 or Mojaloop…"
+                className="w-full scroll-mt-4 resize-y rounded-lg border border-zinc-300 bg-transparent p-3 text-[15px] focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-zinc-700"
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    void ask(question);
+                  }
+                }}
+              />
+              <p id="question-note" className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                Each question is answered on its own. Claude doesn&apos;t see your earlier questions or answers, so write a follow-up out in full.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <Button type="submit" disabled={running || !question.trim() || selected.size === 0}>
+                  {running ? 'Working…' : 'Ask'}
+                </Button>
+                <span className="text-xs text-zinc-500">
+                  {selected.size === 0 ? 'Select at least one document.' : `${selected.size} document${selected.size === 1 ? '' : 's'} in scope`} · {question.length}/{MAX_QUESTION}
+                </span>
+                {earlier.length > 0 && (
+                  <a className="text-xs text-indigo-700 underline underline-offset-2 dark:text-indigo-300" href={`#question-${earlier.length}`}>
+                    Previous answer
+                  </a>
+                )}
+              </div>
+              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Example questions">
+                {examples.map((example) => (
+                  <li key={example}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-auto whitespace-normal py-1.5 text-left"
+                      disabled={running}
+                      onClick={() => {
+                        setQuestion(example);
+                        void ask(example);
+                      }}
+                    >
+                      {example}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </form>
+            <Timeline steps={run.steps} running={running} answered={Boolean(run.citations)} />
+            <AnswerPanel run={run} running={running} problem={problem} />
+          </div>
+
+          <div className="lg:col-start-3 lg:row-start-1">
+            <ExcerptsPanel {...passages(run)} />
+          </div>
+
+          <div className="lg:col-start-1 lg:row-start-1">
+            <DocumentsPanel
+              documents={documents}
+              selected={selected}
+              onToggle={(id) =>
+                setSelected((current) => {
+                  const next = new Set(current);
+                  if (!next.delete(id)) next.add(id);
+                  return next;
+                })
+              }
+              onToggleAll={() => setSelected(selected.size < documents.length ? new Set(documents.map(({ id }) => id)) : new Set())}
+              onUpload={upload}
+              onDelete={remove}
+              uploading={uploading}
+              uploadError={uploadError}
             />
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={running || !question.trim() || selected.size === 0}>
-                {running ? 'Working…' : 'Ask'}
-              </Button>
-              <span className="text-xs text-zinc-500">
-                {selected.size === 0 ? 'Select at least one document.' : `${selected.size} document${selected.size === 1 ? '' : 's'} in scope`} · {question.length}/{MAX_QUESTION}
-              </span>
-            </div>
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Example questions">
-              {examples.map((example) => (
-                <li key={example}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-auto whitespace-normal py-1.5 text-left"
-                    disabled={running}
-                    onClick={() => {
-                      setQuestion(example);
-                      void ask(example);
-                    }}
-                  >
-                    {example}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </form>
-          <Timeline steps={run.steps} running={running} answered={Boolean(run.citations)} />
-          <AnswerPanel run={run} running={running} problem={problem} />
-        </div>
-
-        <div className="lg:col-start-3 lg:row-start-1">
-          <ExcerptsPanel excerpts={excerpts} noAnswer={!run.citations && Boolean(run.error ?? run.excerptsOnly)} citations={run.citations} />
-        </div>
-
-        <div className="lg:col-start-1 lg:row-start-1">
-          <DocumentsPanel
-            documents={documents}
-            selected={selected}
-            onToggle={(id) =>
-              setSelected((current) => {
-                const next = new Set(current);
-                if (!next.delete(id)) next.add(id);
-                return next;
-              })
-            }
-            onToggleAll={() => setSelected(selected.size < documents.length ? new Set(documents.map(({ id }) => id)) : new Set())}
-            onUpload={upload}
-            onDelete={remove}
-            uploading={uploading}
-            uploadError={uploadError}
-          />
+          </div>
         </div>
       </main>
 

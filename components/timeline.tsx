@@ -18,9 +18,9 @@ const scoreLabel = (step: StepEvent) => (step.fallback || step.tool === 'keyword
 
 const MAX_HITS = 5;
 
-export const Timeline = ({ steps, running, answered }: { steps: StepEvent[]; running: boolean; answered: boolean }) => (
-  <section aria-label="What the agent did" aria-live="polite">
-    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Steps</h2>
+export const Timeline = ({ steps, running, answered, earlier }: { steps: StepEvent[]; running: boolean; answered: boolean; earlier?: number }) => (
+  <section aria-label={earlier ? `What the agent did for question ${earlier}` : 'What the agent did'} aria-live={earlier ? undefined : 'polite'}>
+    {!earlier && <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Steps</h2>}
     {steps.length === 0 && !running && <p className="text-sm text-zinc-500">{answered ? 'No search ran for this question.' : 'Searches appear here as they happen.'}</p>}
     <ol className="space-y-3">
       {steps.map((step, i) => (
