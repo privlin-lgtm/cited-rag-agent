@@ -354,6 +354,14 @@ describe('runAgent', () => {
       expect(citations).not.toHaveProperty('stopped');
     });
 
+    it('ends in an error that keeps the passages when the model then writes no answer', async () => {
+      const { model } = scripted((so) => (so.length === 1 ? search('t1') : so.length === 2 ? costing(HOLD, search('t2')) : reply([], 'end_turn')));
+      const events = await run(model);
+      expect(refusals(events)).toEqual([false, true]);
+      expect(ofType(events, 'citations')).toEqual([]);
+      expect(ofType(events, 'error')).toMatchObject([{ message: 'the model ended without writing an answer', excerpts: [{ n: 1 }, { n: 2 }] }]);
+    });
+
     it('keeps searching just below the hold', async () => {
       const { model } = scripted((so) => (so.length === 1 ? costing(HOLD - 0.000002, search('t1')) : reply([text('Done.')], 'end_turn')));
       const events = await run(model);
