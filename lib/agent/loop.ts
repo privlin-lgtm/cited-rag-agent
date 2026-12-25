@@ -55,6 +55,7 @@ export type StepEvent = {
   fallback?: 'keyword';
   fallbackReason?: string;
   error?: string;
+  stopped?: 'spending';
 };
 
 export type AgentEvent =
@@ -190,7 +191,7 @@ export const runAgent = async (deps: AgentDeps, question: string, emit: (event: 
     const toolResults: ToolResultBlockParam[] = uses.map((use, i) => {
       const run = runs[i];
       for (const entry of run.entries) sent.push({ ...entry, index: sent.length, round: round + 1 });
-      emit({ type: 'step', round: round + 1, reason: texts[i], tool: use.name, input: run.input, hits: run.hits, fallback: run.fallback, fallbackReason: run.fallbackReason, error: run.error });
+      emit({ type: 'step', round: round + 1, reason: texts[i], tool: use.name, input: run.input, hits: run.hits, fallback: run.fallback, fallbackReason: run.fallbackReason, error: run.error, ...(overHold ? { stopped: 'spending' as const } : {}) });
       return {
         type: 'tool_result',
         tool_use_id: use.id,

@@ -134,13 +134,11 @@ export const handleAsk = (request: Request, deps: ApiDeps) =>
                 (event) => {
                   if (event.type === 'usage') return record(event);
                   if (event.type === 'error') return fail(event.message, event.excerpts);
-                  if (event.type === 'citations') {
-                    run.status = event.status;
-                    run.stopped = event.stopped;
-                  }
+                  if (event.type === 'citations') run.status = event.status;
                   if (event.type === 'step') {
                     run.rounds = event.round;
                     run.toolCalls++;
+                    run.stopped = event.stopped;
                     if (event.fallback) {
                       run.keywordFallbacks++;
                       console.warn(`${event.tool} fell back to keyword search: ${event.fallbackReason}`);
