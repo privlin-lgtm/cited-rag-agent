@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { CitationCheck, Excerpt } from '../lib/agent/citations';
 import type { StepEvent } from '../lib/agent/loop';
 import type { Notice } from '../lib/notice';
-import { initialRun, type CitationsEvent, type RunState } from '../lib/run-state';
+import { initialRun, passages, type CitationsEvent, type RunState } from '../lib/run-state';
 import { AnswerPanel } from './answer-panel';
 import { DocumentsPanel } from './documents-panel';
+import { EarlierQuestions, type EarlierQuestion } from './earlier-questions';
 import { ExcerptsPanel } from './excerpts-panel';
 import { Timeline } from './timeline';
 import { Workspace } from './workspace';
@@ -65,6 +66,42 @@ describe('AnswerPanel problems and errors', () => {
     expect(html).toContain(message);
     expect(html).toContain('bg-red-50');
     expect(html).not.toContain('{');
+  });
+});
+
+describe('AnswerPanel excerpts-only answer', () => {
+  const problem: Notice = { message: "The demo's question budget for today is used up. You can try again at 02:00.", limit: true };
+  const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Thirty minutes.', cited: false }] };
+  const answer = (excerpts: Excerpt[]) =>
+    renderToStaticMarkup(
+      <AnswerPanel run={{ ...initialRun, steps: [step()], excerptsOnly: excerpts }} running={false} problem={problem} />,
+    );
+
+  it('is labelled as excerpts in the amber badge, under the limit notice, with no citation count', () => {
+    const html = answer([excerpt]);
+    expect(html).toContain('You can try again at 02:00.');
+    expect(html).toContain('>excerpts, not a written answer<');
+    expect(html).toContain('They may not answer your question.');
+    expect(html).toContain('amber');
+    expect(html).not.toMatch(/green|emerald|citations? checked|no citations|bg-red-50/);
+  });
+
+  it('says so when the search found nothing', () => {
+    expect(answer([])).toContain('found no matching passage');
+    expect(answer([])).not.toContain('closest matches');
+  });
+
+  it('says there is no passage to show, not the idle hint and not that nothing was found, when there is neither an answer nor a passage', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[]} noAnswer />);
+    expect(html).toContain('No passage to show. The steps list what any search found.');
+    expect(html).not.toContain('appear here');
+  });
+
+  it('shows whole passages with nothing highlighted, under a heading that says no answer was generated', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt]} noAnswer />);
+    expect(html).toContain('Retrieved passages (no answer generated)');
+    expect(html).toContain('Thirty minutes.');
+    expect(html).not.toContain('<mark');
   });
 });
 
@@ -427,6 +464,61 @@ describe('ExcerptsPanel', () => {
     const html = empty(ended('complete', [{ ok: true, excerpt: 1, chunkId: '1', blocks: [0, 1] }], [excerpt('rule.txt', [{ text: 'Cancel within 30 minutes.', cited: true }])]));
     for (const message of [BEFORE, CITES_NONE, NONE_PASSED, DECLINED]) expect(html).not.toContain(message);
     expect(html).toContain('Cancel within 30 minutes.');
+  });
+});
+
+describe('EarlierQuestions', () => {
+  const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Cancel within 30 minutes.', cited: true }] };
+  const answered = (question: string): EarlierQuestion => ({
+    question,
+    run: {
+      ...initialRun,
+      steps: [step()],
+      citations: { type: 'citations', status: 'complete', segments: [{ text: 'Thirty minutes.', refs: [0] }], results: [{ ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] }], excerpts: [excerpt] },
+    },
+  });
+  const list = (...earlier: EarlierQuestion[]) => renderToStaticMarkup(<EarlierQuestions earlier={earlier} />);
+
+  it('renders nothing before there is an earlier question', () => {
+    expect(list()).toBe('');
+  });
+
+  it('keeps each question with its answer, badge, steps and excerpts, oldest first', () => {
+    const html = list(answered('How long to cancel?'), answered('And for a card?'));
+    expect(html.indexOf('How long to cancel?')).toBeLessThan(html.indexOf('And for a card?'));
+    for (const text of ['Thirty minutes.', '1 of 1 citations checked', 'Steps (1)', 'Cancel within 30 minutes.']) expect(html.split(text)).toHaveLength(3);
+  });
+
+  it('gives every excerpt its own id, apart from the current answer, and links each marker to the excerpt of its own question', () => {
+    const html = list(answered('One?'), answered('Two?')) + renderToStaticMarkup(<ExcerptsPanel {...passages(answered('Three?').run)} />);
+    const ids = [...html.matchAll(/ id="([^"]*)"/g)].map(([, id]) => id);
+    expect(ids).toEqual(['question-1', 'question-1-excerpt-1', 'question-2', 'question-2-excerpt-1', 'excerpt-1']);
+    expect([...html.matchAll(/href="#([^"]*excerpt[^"]*)"/g)].map(([, id]) => id)).toEqual(['question-1-excerpt-1', 'question-2-excerpt-1']);
+  });
+
+  it('is not a live region, names each region after its question and nests its headings under the question', () => {
+    const html = list(answered('One?'), answered('Two?'));
+    expect(html).not.toContain('aria-live');
+    const labels = [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, label]) => label);
+    expect(labels).toContain('Answer to question 2');
+    expect(new Set(labels).size).toBe(labels.length);
+    expect([...html.matchAll(/<h(\d)/g)].map(([, level]) => level).join('')).toBe('2344344');
+  });
+
+  it('keeps the limit notice and the passages of an excerpts-only answer', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, steps: [step()], excerptsOnly: [excerpt] }, problem: { message: 'The budget for today is used up.', limit: true } });
+    for (const text of ['The budget for today is used up.', 'excerpts, not a written answer', 'Retrieved passages (no answer generated)', 'Cancel within 30 minutes.']) expect(html).toContain(text);
+  });
+
+  it('says no search ran, not that searches will appear, when the question failed before its first step', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, error: { type: 'error', message: 'Overloaded', excerpts: [] } } });
+    expect(html).toContain('No search ran for this question.');
+    expect(html).not.toContain('Searches appear here');
+  });
+
+  it('keeps the error and the passages of a question that got no answer', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, steps: [step()], error: { type: 'error', message: 'Overloaded', excerpts: [excerpt] } } });
+    for (const text of ['No answer generated.', 'Overloaded', 'Cancel within 30 minutes.']) expect(html).toContain(text);
   });
 });
 
