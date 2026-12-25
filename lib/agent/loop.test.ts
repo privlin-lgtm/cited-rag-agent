@@ -209,6 +209,15 @@ describe('runAgent', () => {
     expect(ofType(events, 'error')).toMatchObject([{ message: 'the model reached max_tokens before writing an answer', excerpts: [{ n: 1 }] }]);
   });
 
+  it('ends in an error that keeps the passages when the model ends normally with no answer text', async () => {
+    const { model } = scripted((so) =>
+      so.length === 1 ? reply([toolUse('t1', 'search_documents', { query: 'cancel a remittance transfer', k: 1 })], 'tool_use') : reply([text(' \n')], 'end_turn'),
+    );
+    const events = await run(model);
+    expect(ofType(events, 'citations')).toEqual([]);
+    expect(ofType(events, 'error')).toMatchObject([{ message: 'the model ended without writing an answer', excerpts: [{ n: 1 }] }]);
+  });
+
   it.each([
     ['a word', 'It is', 'designed to support', 'It is designed to support'],
     ['a colon', 'these categories:', 'knowledge', 'these categories: knowledge'],
@@ -345,6 +354,14 @@ describe('runAgent', () => {
       expect(citations).not.toHaveProperty('stopped');
     });
 
+    it('ends in an error that keeps the passages when the model then writes no answer', async () => {
+      const { model } = scripted((so) => (so.length === 1 ? search('t1') : so.length === 2 ? costing(HOLD, search('t2')) : reply([], 'end_turn')));
+      const events = await run(model);
+      expect(refusals(events)).toEqual([false, true]);
+      expect(ofType(events, 'citations')).toEqual([]);
+      expect(ofType(events, 'error')).toMatchObject([{ message: 'the model ended without writing an answer', excerpts: [{ n: 1 }, { n: 2 }] }]);
+    });
+
     it('keeps searching just below the hold', async () => {
       const { model } = scripted((so) => (so.length === 1 ? costing(HOLD - 0.000002, search('t1')) : reply([text('Done.')], 'end_turn')));
       const events = await run(model);
@@ -433,6 +450,34 @@ describe('runAgent', () => {
     expect(step.fallback).toBe('keyword');
     expect(step.fallbackReason).toBe('Voyage is down');
     expect(step.hits.length).toBeGreaterThan(0);
+  });
+
+  it('tells the model in the result titles that keyword search stood in, and adds no text after the tool results', async () => {
+    const failing: Embedder = async () => {
+      throw new Error('Voyage is down');
+    };
+    const { model, calls } = scripted((so) =>
+      so.length === 1
+        ? reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' }), toolUse('t2', 'keyword_search', { terms: 'cancel' }), toolUse('t3', 'search_documents', { query: 'zebra' })], 'tool_use')
+        : reply([text('Done.')], 'end_turn'),
+    );
+    await run(model, { embed: failing });
+    expect((calls[1].messages.at(-1)!.content as { type: string }[]).map(({ type }) => type)).toEqual(['tool_result', 'tool_result', 'tool_result']);
+    const titles = toolResults(calls[1]).map(({ content }) => (content as { type: string; title?: string; text?: string }[]).map(({ title, text: body }) => title ?? body));
+    expect(titles[0].length).toBeGreaterThan(0);
+    expect(titles[0].every((title) => title?.endsWith(' · keyword match'))).toBe(true);
+    expect(titles[1].length).toBeGreaterThan(0);
+    expect(titles[1].some((title) => title?.includes('keyword match'))).toBe(false);
+    expect(titles[2]).toEqual([expect.stringContaining('Semantic search was unavailable')]);
+    expect(calls[1].tools?.find((tool) => 'name' in tool && tool.name === 'search_documents')).toMatchObject({ description: expect.stringContaining('"keyword match"') });
+    expect(JSON.stringify(calls[1])).not.toContain('Voyage is down');
+  });
+
+  it('leaves the result titles alone when the query was embedded', async () => {
+    const { model, calls } = scripted((so) => (so.length === 1 ? reply([toolUse('t1', 'search_documents', { query: 'cancel a transfer' })], 'tool_use') : reply([text('Done.')], 'end_turn')));
+    await run(model);
+    expect(searchResults(calls[1]).length).toBeGreaterThan(0);
+    expect(searchResults(calls[1]).some(({ title }) => title.includes('keyword match'))).toBe(false);
   });
 
   it('cannot be pushed outside its scope by a tool argument, so a citation of what was never sent fails as unchecked', async () => {

@@ -16,6 +16,7 @@ Revised 2026-12-21 with Claude Sonnet 5.6 (feature 6, feature 10's overshoot bou
 Revised 2026-12-24 with the prompt grounding rules: feature 8 (nothing from outside the documents, binding text first) and feature 11 (the prompt checks).
 Revised 2026-12-24 with the answer evals (`m7-answer-evals`): feature 11 (`npm run eval:answers`, pass^3, the one-pass mode).
 Revised 2026-12-24 with the ingest comparison (`fix/ingest-diff`): feature 3 (`npm run ingest:diff`).
+Revised 2026-12-24 with the agent result notes: feature 6 (an empty answer is an error, and the model is told of a keyword fallback).
 Revised 2026-12-24 with the version questions: feature 11 (49 questions).
 Revised 2026-12-24 with the citation browser check (PR #97): feature 9 ("Open source" opens a PDF at the cited page).
 Revised 2026-12-24 with the unreadable PDF answer: feature 2 (a damaged or protected PDF is refused with a 422).
@@ -95,16 +96,16 @@ Revised 2026-12-24 with earlier answers on screen: feature 15, Screens / routes 
      - `read_neighbours(chunk_id, before ≤ 2, after ≤ 2)`: for when a passage is cut off.
      - `list_documents()`: what is in scope.
    - **Tool results:**
-     - The first three tools return only `search_result` blocks, one per chunk. Each block's `source` is `chunk:<id>`, its title is `<file> · <locator>`, its `content` is the chunk's sentence blocks, and citations are enabled.
+     - The first three tools return only `search_result` blocks, one per chunk. Each block's `source` is `chunk:<id>`, its title is `<file> · <locator>` (with a suffix after a keyword fallback, see Voyage failure), its `content` is the chunk's sentence blocks, and citations are enabled.
      - `cache_control` goes on the last block of each round's last tool result from round 2 on, and only the two most recent breakpoints stay marked. The first round's results carry none: most questions make two model calls, so nothing would read a breakpoint on the first round, and a cache write costs 1.25× input against 0.1× for a read, which pays only when a next call happens more than about 28% of the time (about 1 in 7 questions makes a third call).
-     - An empty result is a plain-text tool result: "No matching passages."
+     - An empty result is a plain-text tool result: "No matching passages.", with a second sentence after a keyword fallback (see Voyage failure).
      - `list_documents` returns plain text only. A tool result never mixes `search_result` blocks with text blocks.
    - **Rounds:** at most 6 tool rounds. The call after round 6 sends `tool_choice: { type: "none" }`. Forced tool use (`any` or `tool`) returns a 400 on Sonnet 5.6 and 5.5, so it is never sent.
    - **Spending stop:** after each model call the loop adds up the run's cost. When Claude asks for tools and the run has already spent its hold (feature 10), none of them runs: each gets an error result saying the spending limit is reached, its step shows the same sentence, and Claude is called again to answer from the results it has. That call keeps `tool_choice` as it was, because changing it empties the message cache and the whole conversation would be billed again as new input. Only if Claude asks for a tool once more, or round 6 is over, does the next call send `tool_choice: { type: "none" }`. An answer written after the stop has status `cut_off`. When it ends normally it also carries `stopped: "spending"`: the page then says that searching stopped at the spending limit, not that the answer broke off, and a last sentence without a full stop is still checked for a citation.
    - **Stop reasons:**
      - `tool_use` runs the tools; a `tool_use` stop that carries no `tool_use` block ends the run with the error "the model stopped for a tool call but sent no tool_use block";
      - `end_turn` finishes;
-     - `max_tokens` finishes with the answer marked "cut off" in the header badge, which is then never green, with a line saying it stopped before the end; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far;
+     - `max_tokens` finishes with the answer marked "cut off" in the header badge, which is then never green, with a line saying it stopped before the end; with no answer text at all (thinking used the whole allowance) the run ends in an error that keeps the passages retrieved so far. An `end_turn` with no answer text ends in the same kind of error;
      - `refusal` ends the run with "Claude declined to answer this question" and no citations;
      - anything else throws.
    - **System prompt:**
@@ -112,7 +113,7 @@ Revised 2026-12-24 with earlier answers on screen: feature 15, Screens / routes 
      - Every factual sentence needs its own citation, summary, closing and repeated sentences included.
      - Refined queries should use the documents' own terms.
      - When the documents don't contain the answer, the agent says so plainly.
-   - **Voyage failure** (b.15): if embedding the query fails, `search_documents` runs keyword search for that call. The step event carries `fallback: "keyword"`, and the timeline labels it "keyword fallback (embeddings unavailable)".
+   - **Voyage failure** (b.15): if embedding the query fails, `search_documents` runs keyword search for that call. The step event carries `fallback: "keyword"`, and the timeline labels it "keyword fallback (embeddings unavailable)". The model is told too: each result title ends in "keyword match", which the tool's description explains, and an empty result says semantic search was unavailable. No text is added after the tool results, because Anthropic's stop-reason guide names that as a cause of empty answers.
    - **The visitor leaves** (validate E2): when the answer stream is cancelled, the run stops before its next model call and before running any more tools. A model call already in flight finishes, so its cost is recorded from its `usage`; the run then ends without an answer, and the hold is released as on every other path. Aborting the call in flight would lose its `usage`, and with it the true-up. On Vercel the run is never told that the visitor left (see feature 10's server log), so it finishes instead: at most six more model calls, in practice the cost of a finished question (about $0.03 to $0.05, measured on Sonnet 5.5).
 7. **Visible steps.** The answer route streams newline-delimited JSON events:
    - `step`: `{ round, reason, tool, input, hits: [{ file, locator, score }], fallback?, error?, stopped? }`. The `reason` is the progress text Claude returned before the tool call, when there is any.
