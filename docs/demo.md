@@ -18,7 +18,7 @@ The numbers below were measured on 21 October 2026. The cancellation question co
    - Say: "Checked means the sentences really are in a passage retrieved in this run. It does not prove that they support the claim; the highlighted excerpt is there so you can judge that."
 
 4. **2:30–3:00. No answer in the documents.** Type "What is the capital of France?" and click Ask.
-   - Point at the neutral "no citations" badge, and at the Excerpts column, which says that the answer cites no passage.
+   - Point at the neutral "no citations" badge, and at the Excerpts column, which says that the answer cites no passage. If Claude answers without searching first, the badge is amber and says so instead; point at that.
    - Say: "When the documents don't cover a question, the agent says so and cites nothing. It is told not to add anything from general knowledge, even when you ask it to."
 
 5. **3:00–3:45. Your own document.** Under "Your uploads", click "Upload a file" and pick `acme-pay-terms.pdf`.
@@ -38,7 +38,7 @@ The numbers below were measured on 21 October 2026. The cancellation question co
 
 - **Why not LangChain or another framework?** README, "Decisions": the hand-written agent loop.
 - **Why pgvector rather than a vector database?** README, "Decisions": one database for vectors and rows.
-- **What is the $0.10 hold?** README, "Decisions": a cost budget, not a question cap; and "Limits and cost".
+- **What is the $0.25 hold?** README, "Decisions": a cost budget, not a question cap; and "Limits and cost".
 - **What about prompt injection?** README, "The agent loop": document text is data, and a hostile document cannot forge a checked citation.
 - **What happens when Voyage is down?** README, "Decisions": degrade, don't fail; the search falls back to keywords and the step says so.
 
