@@ -4,7 +4,7 @@ import type { Db } from './db';
 export const ASK_PER_HOUR = 15;
 export const UPLOAD_PER_DAY = 10;
 export const EMBED_TOKENS_PER_DAY = 2_000_000;
-export const RESERVE_MICRO_USD = 100_000;
+export const RESERVE_MICRO_USD = 250_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
