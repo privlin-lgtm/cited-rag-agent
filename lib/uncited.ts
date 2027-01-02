@@ -139,7 +139,8 @@ export const uncitedEnds = (segments: { text: string; refs: number[] }[], cutOff
     const heading = (HEADING.test(body) && words(body) <= HEADING_WORDS) || (BOLD_LABEL.test(body) && words(body) <= LABEL_WORDS);
     const before = lines[i - 1] ?? '';
     const next = lines[i + 1] ?? '';
-    const header = !TABLE_ROW.test(before) && !isSeparator(before) && isSeparator(next) && (TABLE_ROW.test(next) || TABLE_ROW.test(lines[i + 2] ?? ''));
+    const after = lines[i + 2] ?? '';
+    const header = !TABLE_ROW.test(before) && !isSeparator(before) && isSeparator(next) && (TABLE_ROW.test(next) || (TABLE_ROW.test(after) && !TABLE_SEPARATOR.test(after)));
     const skip = row ? header || TABLE_SEPARATOR.test(line) : heading && isTitle(plain(body.replace(/^#+/, '')));
     let from = start;
     for (const sentence of row ? [line] : sentencesOf(line)) {

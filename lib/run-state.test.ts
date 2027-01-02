@@ -29,7 +29,7 @@ describe('reduce', () => {
     ['Its quote model [holds these fields](#):', 'Its quote model holds these fields:'],
     ['**[Article 78](https://example.org/psd2)** sets the [time of receipt](#), see [Article 83]().', '**Article 78** sets the time of receipt, see Article 83.'],
     ['The limit is 180 days [[1]](https://example.org/x), see the [guide](https://example.org/x "Guide").', 'The limit is 180 days [1], see the guide.'],
-    ['See [A](https://example.org/A_(b)) and [the guide](cfpb-guide.pdf#page=3).', 'See A and the guide.'],
+    ['See [A](https://example.org/A_(b)) and [the guide](cfpb-guide.pdf#page=3) and [v2](cfpb_guide.v2.pdf).', 'See A and the guide and v2.'],
     ['[The fee](0.5%) and [the payer](Art.64) and [the sender](1005.33(c)) stay.', '[The fee](0.5%) and [the payer](Art.64) and [the sender](1005.33(c)) stay.'],
     ['§ 1005.33 [the provider] (the sender), [the payer](see Article 64) and "[sender](s)" stay.', '§ 1005.33 [the provider] (the sender), [the payer](see Article 64) and "[sender](s)" stay.'],
   ])('shows a link Claude wrote as its text, without the target: %s', (text, shown) => {

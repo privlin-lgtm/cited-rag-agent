@@ -112,6 +112,9 @@ describe('production-gate', () => {
     ['a merge with the number from a nested command', 'gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/$(gh pr view $(cat b) --json number)/merge'],
     ['gh pr merge over two lines', 'gh pr \\\n  merge 70'],
     ['a curl GraphQL body from a file', 'curl https://api.github.com/graphql -d @merge.json'],
+    ['gh pr merge split inside a word', 'gh pr me\\\nrge 70'],
+    ['a curl GraphQL body as a JSON file', 'curl https://api.github.com/graphql --json @merge.json'],
+    ['a push to sandbox with flags before push', 'git -C . -c a=b --no-pager push origin sandbox'],
     ['a curl write to master', 'curl -X PATCH https://api.github.com/repos/privlin-lgtm/cited-rag-agent/git/refs/heads/master -d @x.json'],
     ['a curl merge with a percent-encoded path', 'curl -X PUT https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70/%6derge'],
     ['a curl merge', 'curl -X PUT https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70/merge'],
@@ -119,6 +122,10 @@ describe('production-gate', () => {
   ])('still blocks %s', (_, command) => {
     expect(run(command).status).toBe(2);
   });
+
+  it('does not stall on a long run of flags', () => {
+    expect(run(`gh ${'-a pr -a gh '.repeat(1000)}; git ${'-a -b '.repeat(500)}`).status).toBe(0);
+  }, 3000);
 
   it('blocks a merge behind a long run of substitutions without stalling', () => {
     expect(run(`gh api /pulls/${'`a`$(a)'.repeat(40)} && gh pr merge 70`).status).toBe(2);
@@ -131,6 +138,7 @@ describe('production-gate', () => {
     'gh api repos/privlin-lgtm/cited-rag-agent/issues/1/comments -f body="mergePullRequest and merge_method=merge are blocked"',
     "gh api graphql -f query='query($n: Int!) { viewer { login } }' -F n=70",
     'gh pr -R privlin-lgtm/cited-rag-agent list --search merge',
+    "gh api graphql -f query='{ viewer { login } }' && curl -d @x http://localhost:3000",
     'gh pr view 70 && git merge --no-edit FETCH_HEAD',
     'curl https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70',
   ])('lets %s through', (command) => {

@@ -3,14 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { askToMerge, mergeRule } from './merge-check.mjs';
 
 const { cwd, tool_input: input = {} } = JSON.parse(readFileSync(0, 'utf8'));
-const raw = (input.command ?? '').replace(/\\\r?\n/g, ' ');
+const raw = (input.command ?? '').replace(/\\\r?\n/g, '');
 const quoted = [];
 const command = raw.replace(/(["'])((?:\\.|(?!\1)[^\\])*)\1/g, (_, __, body) => `"${quoted.push(body) - 1}"`);
 const unquote = (text) => text.replace(/"(\d+)"/g, (_, index) => quoted[index]);
 const flat = raw.replace(/["'\\]/g, '');
 const guarded = new Set(['main', 'master', 'sandbox', 'qa']);
 const vercel = '(?<![\\w-])(?:vercel|vc)(?![\\w-])';
-const flags = '(?:\\s+-\\S+(?:\\s+[^\\s-]\\S*)?)*';
+const flags = '(?:\\s+-\\S+(?:\\s+[^\\s-]\\S*)?){0,20}';
 const mergePath = '\\/pulls\\/(?:\\$\\((?:[^()]|\\([^()]*\\))*\\)|`[^`]*`|(?!\\$\\()[^\\s/<`])+\\/[\\w/]*merge\\b(?!-)';
 const api = '(?:\\bgh\\s+api\\b|\\bapi\\.github\\.com\\b)';
 
@@ -20,7 +20,7 @@ const onGuardedBranch = () => {
 };
 
 const pushesToGuarded = (segment) => {
-  const [, rest] = segment.match(/\bgit(?:\s+-\S+(?:\s+\S+)?)*?\s+push\b(.*)$/) ?? [];
+  const [, rest] = segment.match(new RegExp(`\\bgit${flags}\\s+push\\b(.*)$`)) ?? [];
   if (rest === undefined) return false;
   const [, ...refspecs] = rest.split(/\s+/).map(unquote).filter((arg) => arg && !arg.startsWith('-'));
   const targets = refspecs.length
@@ -88,7 +88,7 @@ if (/\bgh\s+api\b.*(?:\/pulls\/\d+\/merge\b|\s(?:-[fF]|--(?:raw-)?field)[\s=]*me
 if (
   /\bVERCEL_ENV\s*=\s*["']?production\b/i.test(raw) ||
   new RegExp(`${api}.*(?:${mergePath}|\\/merges\\b|\\brepos\\/\\S*%[0-9a-f]{2}|git\\/refs\\/heads\\/(?:main|master|sandbox|qa)\\b|\\bbranch=(?:main|master|sandbox|qa)\\b)`, 'is').test(flat) ||
-  (new RegExp(`${api}.*\\bgraphql\\b`, 'is').test(flat) && /=@|\s--input\b|\bquery=[$`]|\s(?:-d|--data[\w-]*)[\s=]*[@$`]|\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/i.test(flat)) ||
+  flat.split(/&&|\|\||;/).some((part) => new RegExp(`${api}.*\\bgraphql\\b`, 'is').test(part) && /=@|\s(?:--input|-T|--upload-file)\b|\bquery=[$`]|\s(?:-d|--data[\w-]*|--json)[\s=]*[@$`]|\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/i.test(part)) ||
   (/\bgh\s+api\b.*\/contents\//s.test(raw) &&
     /\s(?:-X|--method)[=\s]*(?:PUT|DELETE|POST|PATCH)\b|\s-[fF]\s|\s--(?:raw-)?field[=\s]|\s--input[=\s]/i.test(raw) &&
     !/\bbranch=(?!(?:main|master|sandbox|qa)\b)[\w./-]+/.test(raw)) ||

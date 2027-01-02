@@ -2,7 +2,7 @@
 
 For Paul, on the production URL: https://cited-rag-agent.vercel.app. Before you start, download `lib/fixtures/acme-pay-terms.pdf` from the repository on GitHub (open the file and use "Download raw file"), and open https://cited-rag-agent.vercel.app/api/health once, so the database is awake.
 
-The numbers below were measured on 21 October 2026. The cancellation question cost $0.0285 in 7.1 s and $0.0284 in 7.6 s on the `m6-readme` preview, with every citation checked. The Acme Pay question answered 12 days with 2 of 2 citations checked on production.
+The answer times and costs below were measured on 21 October 2026. The cancellation question cost $0.0285 in 7.1 s and $0.0284 in 7.6 s on the `m6-readme` preview, with every citation checked. The Acme Pay question answered 12 days with 2 of 2 citations checked on production.
 
 1. **0:00–0:30. The page.** Open https://cited-rag-agent.vercel.app.
    - Say: "This is an agent that answers questions about nine cross-border payments documents, and checks every citation it gives against the stored text."

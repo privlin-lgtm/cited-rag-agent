@@ -371,8 +371,8 @@ describe('uncitedEnds', () => {
     expect(uncited([[`| Rule | Limit |\n${separator}\n| PSD2 | 13 months |\n${separator}\n`], ['| Reg E | 60 days |', true]])).toHaveLength(1);
   });
 
-  it.each(['---|---', '|---|---'])('marks a lone uncited row when %s but no table row follows it', (separator) => {
-    expect(flagged(`| PSD2 | 13 months |\n${separator}`)).toBe(1);
+  it.each(['---|---', '|---|---', '---|---\n| | |', '---|---\n|---|---|'])('marks a lone uncited row when %j but no row with text follows it', (rest) => {
+    expect(flagged(`| PSD2 | 13 months |\n${rest}`)).toBe(1);
   });
 
   it.each(['| | |', '|', ' | '])('marks a single uncited table row when a line of pipes without dashes (%s) follows it', (line) => {

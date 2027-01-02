@@ -31,7 +31,7 @@ export type ExcerptsOnly = { step: StepEvent; excerpts: Excerpt[] };
 export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; excerptsOnly?: Excerpt[]; done?: DoneEvent };
 
 const LINK_TEXT = String.raw`\[((?:[^[\]]|\[[^[\]]*\])+)\]`;
-const LINK_TARGET = String.raw`(?:(?:https?:|mailto:|www\.|\.{0,2}/|#)(?:[^()\s]|\([^()\s]*\))*|[\w/-]+\.(?:pdf|md|txt|html?)(?:#[^()\s]*)?)?`;
+const LINK_TARGET = String.raw`(?:(?:https?:|mailto:|www\.|\.{0,2}/|#)(?:[^()\s]|\([^()\s]*\))*|[^()\s]+\.(?:pdf|md|txt|html?)(?:#[^()\s]*)?)?`;
 const LINK = new RegExp(String.raw`${LINK_TEXT}\(${LINK_TARGET}(?:\s+"[^"]*")?\)`, 'gi');
 
 const unlink = (segments: CitationsEvent['segments']) => {
