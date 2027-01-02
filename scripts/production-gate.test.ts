@@ -128,6 +128,7 @@ describe('production-gate', () => {
     ['a body file in any command beside a GraphQL call', "gh api graphql -f query='{ viewer { login } }' && curl -d @x http://localhost:3000"],
     ['gh pr merge split inside a word', 'gh pr me\\\nrge 70'],
     ['a curl GraphQL body as a JSON file', 'curl https://api.github.com/graphql --json @merge.json'],
+    ['a curl GraphQL body file behind joined flags', 'curl -sd @merge.json https://api.github.com/graphql'],
     ['a push to sandbox with flags before push', 'git -C . -c a=b --no-pager push origin sandbox'],
     ['a curl write to master', 'curl -X PATCH https://api.github.com/repos/privlin-lgtm/cited-rag-agent/git/refs/heads/master -d @x.json'],
     ['a curl merge with a percent-encoded path', 'curl -X PUT https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70/%6derge'],
