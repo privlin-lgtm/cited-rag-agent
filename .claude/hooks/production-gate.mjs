@@ -10,6 +10,9 @@ const unquote = (text) => text.replace(/"(\d+)"/g, (_, index) => quoted[index]);
 const flat = raw.replace(/["'\\]/g, '');
 const guarded = new Set(['main', 'master', 'sandbox', 'qa']);
 const vercel = '(?<![\\w-])(?:vercel|vc)(?![\\w-])';
+const flags = '(?:\\s+-\\S+(?:\\s+[^\\s-]\\S*)?)*?';
+const mergePath = '\\/pulls\\/(?:\\$\\([^)]*\\)|`[^`]*`|[^\\s/<])+\\/[\\w/]*merge\\b(?!-)';
+const mergeCall = `${mergePath}|\\/merges\\b|\\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\\b`;
 
 const onGuardedBranch = () => {
   const { status, stdout } = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8' });
@@ -27,7 +30,7 @@ const pushesToGuarded = (segment) => {
 };
 
 const blocked = [
-  /\bgh\s+pr\s+merge\b/i,
+  new RegExp(`\\bgh\\b${flags}\\s+pr\\b${flags}\\s+merge\\b`, 'i'),
   /\bgh\s+alias\s+(?:set|import)\b/i,
   new RegExp(`${vercel}.*\\s--prod\\b`, 'i'),
   new RegExp(`${vercel}.*\\s--target[=\\s]+production\\b`, 'i'),
@@ -65,7 +68,7 @@ const mergeRequest = () => {
   return { number: Number(number), sha: fields.get('sha') };
 };
 
-if (/\bgh\s+api\b.*\/pulls\/\d+\/merge\b/s.test(flat)) {
+if (/\bgh\s+api\b.*(?:\/pulls\/\d+\/merge\b|\bmerge_method=)/s.test(flat)) {
   const request = mergeRequest();
   if (!request) {
     console.error(
@@ -84,7 +87,9 @@ if (/\bgh\s+api\b.*\/pulls\/\d+\/merge\b/s.test(flat)) {
 
 if (
   /\bVERCEL_ENV\s*=\s*["']?production\b/i.test(raw) ||
-  /\bgh\s+api\b.*(?:\/pulls\/\d+\/[\w/]*merge\b|\brepos\/\S*%[0-9a-f]{2}|\bgraphql\b.*=@|\/merges\b|\bgraphql\b.*\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b|git\/refs\/heads\/(?:main|master|sandbox|qa)\b|\bbranch=(?:main|master|sandbox|qa)\b)/is.test(flat) ||
+  new RegExp(`(?:\\bgh\\s+api\\b|\\bapi\\.github\\.com\\b).*(?:${mergeCall})`, 'is').test(flat) ||
+  (/\bgh\s+api\b.*\bgraphql\b/is.test(flat) && /=@|\s--input\b|\bquery=[$`]/i.test(flat)) ||
+  /\bgh\s+api\b.*(?:\brepos\/\S*%[0-9a-f]{2}|git\/refs\/heads\/(?:main|master|sandbox|qa)\b|\bbranch=(?:main|master|sandbox|qa)\b)/is.test(flat) ||
   (/\bgh\s+api\b.*\/contents\//s.test(raw) &&
     /\s(?:-X|--method)[=\s]*(?:PUT|DELETE|POST|PATCH)\b|\s-[fF]\s|\s--(?:raw-)?field[=\s]|\s--input[=\s]/i.test(raw) &&
     !/\bbranch=(?!(?:main|master|sandbox|qa)\b)[\w./-]+/.test(raw)) ||

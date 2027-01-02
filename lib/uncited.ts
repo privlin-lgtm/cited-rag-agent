@@ -2,6 +2,7 @@ import { rawSentences } from './agent/sentences';
 
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_SEPARATOR = /^[\s|:-]+$/;
+const HEADER_SEPARATOR = /^(?=.*\|)(?=.*-)[\s|:-]+$/;
 const LINE_MARKER = /^\s*(?:>\s*)?(?:(?:[-*•]|\d+[.)])\s+)?/;
 const HEADING = /^(?:#{1,6}\s.*|\*\*[^*]+[^*.!?]\*\*:?)$/;
 const BOLD_LABEL = /^\*\*[^*]+\.\*\*$/;
@@ -137,7 +138,7 @@ export const uncitedEnds = (segments: { text: string; refs: number[] }[], cutOff
     const body = line.replace(LINE_MARKER, '').trim();
     const heading = (HEADING.test(body) && words(body) <= HEADING_WORDS) || (BOLD_LABEL.test(body) && words(body) <= LABEL_WORDS);
     const next = lines[i + 1] ?? '';
-    const header = !TABLE_ROW.test(lines[i - 1] ?? '') && TABLE_ROW.test(next) && TABLE_SEPARATOR.test(next);
+    const header = !TABLE_ROW.test(lines[i - 1] ?? '') && HEADER_SEPARATOR.test(next);
     const skip = row ? header || TABLE_SEPARATOR.test(line) : heading && isTitle(plain(body.replace(/^#+/, '')));
     let from = start;
     for (const sentence of row ? [line] : sentencesOf(line)) {

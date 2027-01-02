@@ -275,8 +275,8 @@ Skip generated files and anything lint or CI already enforces.
 
 **`.claude/hooks/production-gate.mjs`:** as in the skill, with quoted text ignored, extended to:
 - block `git push` to `master`, `main`, `sandbox` or `qa`, whether named explicitly or as a bare push or `HEAD` push while on one of those branches;
-- block `gh pr merge`, auto-merge, GraphQL merges and branch merges;
-- turn `gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/<n>/merge -f merge_method=merge -f sha=<40-hex head>`, as a command of its own, into the same permission prompt and PR check as `mcp-gate`, and block any other `gh api` call to a PR's merge endpoint (2026-12-01). Tests: `scripts/production-gate.test.ts`;
+- block `gh pr merge` (also with flags before `merge`), auto-merge, GraphQL merges and branch merges, and any GraphQL call whose query comes from a file or a variable;
+- turn `gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/<n>/merge -f merge_method=merge -f sha=<40-hex head>`, as a command of its own, into the same permission prompt and PR check as `mcp-gate`, and block any other `gh api` call or `api.github.com` URL whose text names a PR's merge endpoint, also with the PR number in a variable (2026-12-01, widened 2027-01-02). It reads only the command's text, so a route hidden in a script file gets past it; tests: `scripts/production-gate.test.ts`;
 - block `vercel` with `--prod`, `promote`, `rollback` or `alias`;
 - block any command that sets `VERCEL_ENV=production`.
 

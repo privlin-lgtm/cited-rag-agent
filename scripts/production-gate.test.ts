@@ -35,7 +35,7 @@ describe('production-gate', () => {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'ask',
-        permissionDecisionReason: `Merge PR #70 into ${base} with a merge commit, pinned to head ${head}? ${base === 'sandbox' ? 'Approve if the Claude review and verifier ran, their fixes are in and every check is green at abc1234.' : 'Approve only if you said in the thread that PR #70 may be merged and it had no newer commits than abc1234.'} Title: Fix things`,
+        permissionDecisionReason: `Merge PR #70 into ${base} with a merge commit, pinned to head ${head}? ${base === 'sandbox' ? 'Approve if the Claude review and verifier ran, their fixes are in and every check is green at abc1234. If it changes evals/threshold.json, approve only if you also said in the thread that PR #70 may be merged.' : 'Approve only if you said in the thread that PR #70 may be merged and it had no newer commits than abc1234.'} Title: Fix things`,
       },
     });
   });
@@ -99,12 +99,32 @@ describe('production-gate', () => {
     ['a percent-encoded merge path', 'gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/70/%6derge -f merge_method=squash'],
     ['a GraphQL query from a file', 'gh api graphql -F query=@merge.graphql'],
     ['a gh alias', "gh alias set mm 'pr merge'"],
+    ['a merge loop over PR numbers', 'for n in 70 71; do gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/$n/merge; done'],
+    ['a merge with the number in braces', 'gh api -X PUT "repos/privlin-lgtm/cited-rag-agent/pulls/${n}/merge"'],
+    ['a merge with the number from a command', 'gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/$(cat n.txt)/merge'],
+    ['a merge through xargs', 'echo 70 | xargs -I{} gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/{}/merge'],
+    ['a merge whose path is a variable', 'gh api -X PUT "$url" -f merge_method=merge'],
+    ['a GraphQL body from a file', 'gh api graphql --input merge.json'],
+    ['a GraphQL body from a file named first', 'gh api --input merge.json graphql'],
+    ['a GraphQL query from a variable', 'gh api graphql -f query="$q"'],
+    ['gh pr merge with the repo before merge', 'gh pr -R privlin-lgtm/cited-rag-agent merge 70 --merge'],
+    ['gh pr merge with the repo before pr', 'gh --repo=privlin-lgtm/cited-rag-agent pr merge 70'],
+    ['a curl merge', 'curl -X PUT https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70/merge'],
+    ['a curl GraphQL merge', `curl https://api.github.com/graphql -d '{"query":"mutation { mergePullRequest(input: {}) { clientMutationId } }"}'`],
   ])('still blocks %s', (_, command) => {
     expect(run(command).status).toBe(2);
   });
 
-  it('lets other gh api calls through', () => {
-    const result = run('gh api repos/privlin-lgtm/cited-rag-agent/pulls/70');
+  it.each([
+    'gh api repos/privlin-lgtm/cited-rag-agent/pulls/70',
+    'gh api repos/privlin-lgtm/cited-rag-agent/pulls/$n/files && cat .claude/hooks/merge-check.mjs',
+    'gh api repos/privlin-lgtm/cited-rag-agent/pulls/70/ccr/review_threads',
+    "gh api graphql -f query='query($n: Int!) { viewer { login } }' -F n=70",
+    'gh pr -R privlin-lgtm/cited-rag-agent list --search merge',
+    'gh pr view 70 && git merge --no-edit FETCH_HEAD',
+    'curl https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70',
+  ])('lets %s through', (command) => {
+    const result = run(command);
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('');
   });

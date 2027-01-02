@@ -26,8 +26,8 @@ The numbers below were measured on 21 October 2026. The cancellation question co
    - Say: "An upload is visible only to this browser session and is deleted after 24 hours." Then delete it with the × button beside it.
 
 6. **3:45–4:30. The evals.** Open the README's "Retrieval evals" section.
-   - Point at the table: hit@1 9/14, hit@3 11/14, hit@5 13/14 and MRR 0.750 on 14 questions. The CI run for this release scored the same 13 of 14 at hit@5.
-   - Say: "CI ingests the corpus into a fresh database and fails any pull request that drops hit@5 below 12 of 14."
+   - Point at the latest run's table: hit@1 32/39, hit@3 35/39, hit@5 38/39 and MRR 0.878 on the 39 questions the documents answer (CI, 2 January 2027).
+   - Say: "CI ingests the corpus into a fresh database and fails any pull request that drops hit@5 below 31 of 33, about 94%. Ten more questions are ones the documents don't cover, and the run also fails if fewer than half of those score as not found."
 
 7. **4:30–5:00. Releases.** Open the repository's Actions tab and the Release workflow.
    - Point at a production run waiting for approval: it migrates, ingests the corpus, has Vercel build and deploy the commit, then checks `/api/health`.

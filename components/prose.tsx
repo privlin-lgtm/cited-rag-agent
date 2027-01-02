@@ -5,9 +5,10 @@ const LIST_ITEM = /^\s*(?:[-*•]|\d+[.)])\s+/;
 const HEADING = /^#{1,6} +/;
 const TABLE_ROW = /^\|.*\|$/;
 const SEPARATOR = /^[\s|:-]+$/;
+const LINK = /\[([^\]]+)\]\([^)\s]*\)/g;
 
 const bold = (text: string): ReactNode[] =>
-  text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part));
+  text.replace(LINK, '$1').split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part));
 
 const render = (line: ReactNode[]) => line.map((piece, i) => <span key={i}>{typeof piece === 'string' ? bold(piece) : piece}</span>);
 
