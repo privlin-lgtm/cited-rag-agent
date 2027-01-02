@@ -122,6 +122,10 @@ describe('production-gate', () => {
     ['a GraphQL body file after a pipe in a substitution', 'gh api graphql -f n=$(echo a | cat) --input merge.json'],
     ['a GraphQL body file after a pipe in backticks', 'gh api graphql -f n=`echo a | cat` --input merge.json'],
     ['a GraphQL body file after a deeply nested semicolon', 'gh api graphql -f n=$(a $(b $(c; d))) --input merge.json'],
+    ['a GraphQL body file after nested quotes', 'gh api graphql -f n="$(echo "a | b" | cat)" --input merge.json'],
+    ['a GraphQL body file after an escaped semicolon', 'gh api graphql -f n=a\\;b --input merge.json'],
+    ['a GraphQL body file after a semicolon in a variable', 'gh api graphql -f n=${x//;/,} --input merge.json'],
+    ['a body file in any command beside a GraphQL call', "gh api graphql -f query='{ viewer { login } }' && curl -d @x http://localhost:3000"],
     ['gh pr merge split inside a word', 'gh pr me\\\nrge 70'],
     ['a curl GraphQL body as a JSON file', 'curl https://api.github.com/graphql --json @merge.json'],
     ['a push to sandbox with flags before push', 'git -C . -c a=b --no-pager push origin sandbox'],
@@ -150,7 +154,6 @@ describe('production-gate', () => {
     'gh pr -R privlin-lgtm/cited-rag-agent list --search merge',
     "gh api graphql -f query='{ viewer { login } }' | column -t",
     "gh api graphql -f query='{ viewer { login } }' -t '{{.data}}'",
-    "gh api graphql -f query='{ viewer { login } }' && curl -d @x http://localhost:3000",
     'gh pr view 70 && git merge --no-edit FETCH_HEAD',
     'curl https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70',
   ])('lets %s through', (command) => {
