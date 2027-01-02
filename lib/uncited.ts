@@ -2,6 +2,7 @@ import { rawSentences } from './agent/sentences';
 
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_SEPARATOR = /^[\s|:-]+$/;
+const isSeparator = (line: string) => TABLE_SEPARATOR.test(line) && line.includes('|') && line.includes('-');
 const LINE_MARKER = /^\s*(?:>\s*)?(?:(?:[-*•]|\d+[.)])\s+)?/;
 const HEADING = /^(?:#{1,6}\s.*|\*\*[^*]+[^*.!?]\*\*:?)$/;
 const BOLD_LABEL = /^\*\*[^*]+\.\*\*$/;
@@ -136,8 +137,10 @@ export const uncitedEnds = (segments: { text: string; refs: number[] }[], cutOff
     const row = TABLE_ROW.test(line);
     const body = line.replace(LINE_MARKER, '').trim();
     const heading = (HEADING.test(body) && words(body) <= HEADING_WORDS) || (BOLD_LABEL.test(body) && words(body) <= LABEL_WORDS);
+    const before = lines[i - 1] ?? '';
     const next = lines[i + 1] ?? '';
-    const header = !TABLE_ROW.test(lines[i - 1] ?? '') && TABLE_ROW.test(next) && TABLE_SEPARATOR.test(next);
+    const after = lines[i + 2] ?? '';
+    const header = !TABLE_ROW.test(before) && !isSeparator(before) && isSeparator(next) && (TABLE_ROW.test(next) || (TABLE_ROW.test(after) && !TABLE_SEPARATOR.test(after)));
     const skip = row ? header || TABLE_SEPARATOR.test(line) : heading && isTitle(plain(body.replace(/^#+/, '')));
     let from = start;
     for (const sentence of row ? [line] : sentencesOf(line)) {

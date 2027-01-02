@@ -2,7 +2,7 @@
 
 For Paul, on the production URL: https://cited-rag-agent.vercel.app. Before you start, download `lib/fixtures/acme-pay-terms.pdf` from the repository on GitHub (open the file and use "Download raw file"), and open https://cited-rag-agent.vercel.app/api/health once, so the database is awake.
 
-The numbers below were measured on 21 October 2026. The cancellation question cost $0.0285 in 7.1 s and $0.0284 in 7.6 s on the `m6-readme` preview, with every citation checked. The Acme Pay question answered 12 days with 2 of 2 citations checked on production.
+The answer times and costs below were measured on 21 October 2026. The cancellation question cost $0.0285 in 7.1 s and $0.0284 in 7.6 s on the `m6-readme` preview, with every citation checked. The Acme Pay question answered 12 days with 2 of 2 citations checked on production.
 
 1. **0:00–0:30. The page.** Open https://cited-rag-agent.vercel.app.
    - Say: "This is an agent that answers questions about nine cross-border payments documents, and checks every citation it gives against the stored text."
@@ -26,8 +26,8 @@ The numbers below were measured on 21 October 2026. The cancellation question co
    - Say: "An upload is visible only to this browser session and is deleted after 24 hours." Then delete it with the × button beside it.
 
 6. **3:45–4:30. The evals.** Open the README's "Retrieval evals" section.
-   - Point at the table: hit@1 9/14, hit@3 11/14, hit@5 13/14 and MRR 0.750 on 14 questions. The CI run for this release scored the same 13 of 14 at hit@5.
-   - Say: "CI ingests the corpus into a fresh database and fails any pull request that drops hit@5 below 12 of 14."
+   - Point at the latest run's table: hit@1 32/39, hit@3 35/39, hit@5 38/39 and MRR 0.878 on the 39 questions the documents answer (CI, 2 January 2027).
+   - Say: "CI ingests the corpus into a fresh database and fails any pull request that drops hit@5 below 31 of 33, about 94%. Ten more questions are ones the documents don't cover, and the run also fails if fewer than half of those score as not found."
 
 7. **4:30–5:00. Releases.** Open the repository's Actions tab and the Release workflow.
    - Point at a production run waiting for approval: it migrates, ingests the corpus, has Vercel build and deploy the commit, then checks `/api/health`.

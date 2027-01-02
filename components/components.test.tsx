@@ -280,6 +280,18 @@ describe("AnswerPanel formatting of the model's text", () => {
     }
   });
 
+  it.each(['---|---', '|---|---', '---|---|'])('shows a table whose separator row is %s with its header', (separator) => {
+    const html = answer([{ text: `| Fee | Amount |\n${separator}\n| Transfer | $5 |`, refs: [0] }], [checked]);
+    expect(html.match(/<th /g)).toHaveLength(2);
+    expect(html.match(/<td /g)).toHaveLength(2);
+    expect(html).not.toMatch(/---|\|/);
+  });
+
+  it('keeps a citation marker that lands on the separator row', () => {
+    const html = answer([{ text: '| Fee | Amount |\n---|---', refs: [0] }, { text: '\n| Transfer | $5 |', refs: [] }], [checked]);
+    expect(html.split('<th').at(-1)?.split('</th>')[0]).toContain('href="#excerpt-1"');
+  });
+
   it('joins an indented list item to the list of its neighbours', () => {
     const html = answer([{ text: '- one\n  - two', refs: [] }]);
     expect(html.match(/<ul/g)).toHaveLength(1);

@@ -359,4 +359,23 @@ describe('uncitedEnds', () => {
   it('marks a single table row without a header when a rule follows it', () => {
     expect(flagged('| PSD2 | 13 months |\n---')).toBe(1);
   });
+
+  it.each(['---|---', '|---|---', '---|---|', ':--|--:'])('skips the header of a cited table whose separator row is %s', (separator) => {
+    const table: [string, boolean?][] = [[`| Rule | Limit is |\n${separator}\n`], ['| Reg E | 60 days |', true]];
+    expect(uncited(table)).toEqual([]);
+    expect(uncited([...table, ['\n| PSD2 | 13 months |']])).toHaveLength(1);
+    expect(uncited([...table, [`\n| PSD2 | 13 months |\n${separator}`]])).toHaveLength(1);
+  });
+
+  it.each(['---|---', '|---|---|'])('marks an uncited first row between two %s lines', (separator) => {
+    expect(uncited([[`| Rule | Limit |\n${separator}\n| PSD2 | 13 months |\n${separator}\n`], ['| Reg E | 60 days |', true]])).toHaveLength(1);
+  });
+
+  it.each(['---|---', '|---|---', '---|---\n| | |', '---|---\n|---|---|'])('marks a lone uncited row when %j but no row with text follows it', (rest) => {
+    expect(flagged(`| PSD2 | 13 months |\n${rest}`)).toBe(1);
+  });
+
+  it.each(['| | |', '|', ' | '])('marks a single uncited table row when a line of pipes without dashes (%s) follows it', (line) => {
+    expect(flagged(`| PSD2 | 13 months |\n${line}`)).toBe(1);
+  });
 });
