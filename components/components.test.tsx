@@ -280,19 +280,11 @@ describe("AnswerPanel formatting of the model's text", () => {
     }
   });
 
-  it.each([
-    ['Its quote model [holds these fields](#):', 'Its quote model holds these fields:'],
-    ['- **[Article 78](https://example.org/psd2)** sets the [time of receipt](#).', '<strong>Article 78</strong> sets the time of receipt.'],
-    ['| Rule | Source |\n|---|---|\n| Receipt | [Article 78]() |', '<span> Article 78 </span>'],
-  ])('shows a link Claude wrote as its text, without the target: %s', (text, shown) => {
-    const html = answer([{ text, refs: [] }]);
-    expect(html).toContain(shown);
-    expect(html).not.toMatch(/\]\(|example\.org|<a /);
-  });
-
-  it('keeps brackets and parentheses that are not a link', () => {
-    const text = 'Under § 1005.33 [the provider] (the sender) and [the payer](see Article 64) agree.';
-    expect(answer([{ text, refs: [] }])).toContain(text);
+  it.each(['---|---', '|---|---', '---|---|'])('shows a table whose separator row is %s with its header', (separator) => {
+    const html = answer([{ text: `| Fee | Amount |\n${separator}\n| Transfer | $5 |`, refs: [0] }], [checked]);
+    expect(html.match(/<th /g)).toHaveLength(2);
+    expect(html.match(/<td /g)).toHaveLength(2);
+    expect(html).not.toMatch(/---|\|/);
   });
 
   it('joins an indented list item to the list of its neighbours', () => {

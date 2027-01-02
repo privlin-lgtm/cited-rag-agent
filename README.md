@@ -139,7 +139,7 @@ First run of the 43-question set, in the evals workflow on a fresh database, 29 
 |---|---|---|---|---|---|
 | 28/33 | 30/33 | 32/33 | 0.894 | 0.914 | 6/10 at a top score below 0.460 |
 
-Latest run, in the same workflow, 2 Jan 2027, on all 49 questions (39 answerable, 10 not covered):
+Latest run, in the same workflow, 2 Jan 2027, on all 49 questions:
 
 | hit@1 | hit@3 | hit@5 | MRR (top 10) | doc recall@5 | not found |
 |---|---|---|---|---|---|

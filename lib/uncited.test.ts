@@ -367,6 +367,10 @@ describe('uncitedEnds', () => {
     expect(uncited([...table, [`\n| PSD2 | 13 months |\n${separator}`]])).toHaveLength(1);
   });
 
+  it.each(['---|---', '|---|---'])('marks a lone uncited row when %s but no table row follows it', (separator) => {
+    expect(flagged(`| PSD2 | 13 months |\n${separator}`)).toBe(1);
+  });
+
   it.each(['| | |', '|', ' | '])('marks a single uncited table row when a line of pipes without dashes (%s) follows it', (line) => {
     expect(flagged(`| PSD2 | 13 months |\n${line}`)).toBe(1);
   });

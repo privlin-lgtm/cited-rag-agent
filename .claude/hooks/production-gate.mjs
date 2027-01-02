@@ -10,8 +10,8 @@ const unquote = (text) => text.replace(/"(\d+)"/g, (_, index) => quoted[index]);
 const flat = raw.replace(/["'\\]/g, '');
 const guarded = new Set(['main', 'master', 'sandbox', 'qa']);
 const vercel = '(?<![\\w-])(?:vercel|vc)(?![\\w-])';
-const flags = '(?:\\s+-\\S+(?:\\s+[^\\s-]\\S*)?)*?';
-const mergePath = '\\/pulls\\/(?:\\$\\([^)]*\\)|`[^`]*`|[^\\s/<])+\\/[\\w/]*merge\\b(?!-)';
+const flags = '(?:\\s+-\\S+(?:\\s+[^\\s-]\\S*)?)*';
+const mergePath = '\\/pulls\\/(?:\\$\\([^)]*\\)|`[^`]*`|(?!\\$\\()[^\\s/<`])+\\/[\\w/]*merge\\b(?!-)';
 const mergeCall = `${mergePath}|\\/merges\\b|\\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\\b`;
 
 const onGuardedBranch = () => {

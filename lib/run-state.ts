@@ -30,16 +30,19 @@ export type ExcerptsOnly = { step: StepEvent; excerpts: Excerpt[] };
 
 export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; excerptsOnly?: Excerpt[]; done?: DoneEvent };
 
+const LINK = /\[([^[\]]+)\]\((?:[^)\s]*[#/.:][^)\s]*)?\)/g;
+const unlink = (text: string) => text.replace(LINK, '$1');
+
 export const initialRun: RunState = { steps: [], pending: '' };
 
 export const reduce = (state: RunState, event: WireEvent): RunState => {
   switch (event.type) {
     case 'answer':
-      return { ...state, pending: state.pending + event.text };
+      return { ...state, pending: unlink(state.pending + event.text) };
     case 'step':
       return { ...state, steps: [...state.steps, event], pending: state.steps.some(({ round }) => round === event.round) ? state.pending : '' };
     case 'citations':
-      return { ...state, citations: event, pending: '' };
+      return { ...state, citations: { ...event, segments: event.segments.map(({ text, refs }) => ({ text: unlink(text), refs })) }, pending: '' };
     case 'error':
       return { ...state, error: event, pending: '' };
     case 'done':

@@ -25,9 +25,24 @@ describe('reduce', () => {
     expect(reduce(play([step(1), step(1, 'keyword_search')]), { type: 'answer', text: 'x' }).pending).toBe('x');
   });
 
+  it.each([
+    ['Its quote model [holds these fields](#):', 'Its quote model holds these fields:'],
+    ['**[Article 78](https://example.org/psd2)** sets the [time of receipt](#), see [Article 83]().', '**Article 78** sets the time of receipt, see Article 83.'],
+    ['§ 1005.33 [the provider] (the sender), [the payer](see Article 64) and "[sender](s)" stay.', '§ 1005.33 [the provider] (the sender), [the payer](see Article 64) and "[sender](s)" stay.'],
+  ])('shows a link Claude wrote as its text, without the target: %s', (text, shown) => {
+    const pending = [text.slice(0, 20), text.slice(20)].reduce((state, part) => reduce(state, { type: 'answer', text: part }), initialRun);
+    expect(pending.pending).toBe(shown);
+    expect(play([{ ...citations([]), segments: [{ text, refs: [0] }] }]).citations?.segments).toEqual([{ text: shown, refs: [0] }]);
+  });
+
+  it('judges the sentence the reader sees, not the link target', () => {
+    const state = play([step(1), { ...citations([]), segments: [{ text: 'You must use a password [guide](https://example.org/?)', refs: [] }] }]);
+    expect(verdict(state.citations!, state.steps).uncited).toHaveLength(1);
+  });
+
   it('replaces the pending text with the citation segments, and drops it on an error', () => {
     const event = citations([]);
-    expect(play([{ type: 'answer', text: 'Draft' }, event]).citations).toBe(event);
+    expect(play([{ type: 'answer', text: 'Draft' }, event]).citations).toEqual(event);
     expect(play([{ type: 'answer', text: 'Draft' }, event]).pending).toBe('');
     const failed = play([{ type: 'answer', text: 'Draft' }, { type: 'error', message: 'Overloaded', excerpts: [] }]);
     expect(failed.pending).toBe('');

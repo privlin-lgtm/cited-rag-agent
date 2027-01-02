@@ -115,6 +115,10 @@ describe('production-gate', () => {
     expect(run(command).status).toBe(2);
   });
 
+  it('blocks a merge behind a long run of substitutions without stalling', () => {
+    expect(run(`gh api /pulls/${'`a`$(a)'.repeat(40)} && gh pr merge 70`).status).toBe(2);
+  }, 3000);
+
   it.each([
     'gh api repos/privlin-lgtm/cited-rag-agent/pulls/70',
     'gh api repos/privlin-lgtm/cited-rag-agent/pulls/$n/files && cat .claude/hooks/merge-check.mjs',
