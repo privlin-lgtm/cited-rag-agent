@@ -17,6 +17,16 @@ const mergePath = '\\/pulls\\/(?:\\$\\((?:[^()]|\\([^()]*\\))*\\)|\\$\\{[^}]*\\}
 const api = '(?:\\bgh\\s+api\\b|\\bapi\\.github\\.com\\b)';
 const graphql = new RegExp(`${api}.*\\bgraphql\\b`, 'is');
 
+let depth = 0;
+const parts = command
+  .replace(/`[^`]*`/g, (text) => text.replace(/&&|[;|]/g, ' '))
+  .replace(/&&|[();|]/g, (mark) => {
+    if (mark === '(') depth += 1;
+    if (mark === ')') depth = Math.max(0, depth - 1);
+    return depth && mark !== '(' && mark !== ')' ? ' ' : mark;
+  })
+  .split(/&&|[;|]/);
+
 const onGuardedBranch = () => {
   const { status, stdout } = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8' });
   return status !== 0 || guarded.has(stdout.trim());
@@ -92,8 +102,7 @@ if (
   /\bVERCEL_ENV\s*=\s*["']?production\b/i.test(raw) ||
   new RegExp(`${api}.*(?:${mergePath}|\\/merges\\b|\\brepos\\/\\S*%[0-9a-f]{2}|git\\/refs\\/heads\\/(?:main|master|sandbox|qa)\\b|\\bbranch=(?:main|master|sandbox|qa)\\b)`, 'is').test(flat) ||
   (graphql.test(flat) && /=@|\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/i.test(flat)) ||
-  command
-    .split(/&&|[;|]/)
+  parts
     .map((part) => unquote(part).replace(/["'\\]/g, ''))
     .some((part) => graphql.test(part) && /\s(?:--input|-T|--upload-file)\b|\bquery=[$`]|\s(?:-d|--data[\w-]*|--json)[\s=]*[@$`]/.test(part)) ||
   (/\bgh\s+api\b.*\/contents\//s.test(raw) &&
