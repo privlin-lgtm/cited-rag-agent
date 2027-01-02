@@ -136,7 +136,9 @@ export const uncitedEnds = (segments: { text: string; refs: number[] }[], cutOff
     const row = TABLE_ROW.test(line);
     const body = line.replace(LINE_MARKER, '').trim();
     const heading = (HEADING.test(body) && words(body) <= HEADING_WORDS) || (BOLD_LABEL.test(body) && words(body) <= LABEL_WORDS);
-    const skip = row ? TABLE_SEPARATOR.test(line) || TABLE_SEPARATOR.test(lines[i + 1] || 'x') : heading && isTitle(plain(body.replace(/^#+/, '')));
+    const next = lines[i + 1] ?? '';
+    const header = !TABLE_ROW.test(lines[i - 1] ?? '') && TABLE_ROW.test(next) && TABLE_SEPARATOR.test(next);
+    const skip = row ? header || TABLE_SEPARATOR.test(line) : heading && isTitle(plain(body.replace(/^#+/, '')));
     let from = start;
     for (const sentence of row ? [line] : sentencesOf(line)) {
       const end = from + sentence.trimEnd().length;

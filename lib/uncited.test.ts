@@ -346,4 +346,13 @@ describe('uncitedEnds', () => {
     expect(uncited([['The fee is $5. These turn the']], true)).toEqual(['The fee is $5.']);
     expect(uncited([['The fee is $5. These turn the']])).toHaveLength(2);
   });
+
+  it.each([
+    ['a rule', '\n---'],
+    ['a line of spaces', '\n  '],
+    ['an empty row', '\n| | |\n| Wise | $7 |'],
+  ])('marks an uncited table row with %s right after it', (_, after) => {
+    const segments: [string, boolean?][] = [['| Rule | Limit |\n|---|---|\n'], ['| Reg E | 60 days |', true], [`\n| PSD2 | 13 months |${after}`]];
+    expect(uncited(segments)[0]).toMatch(/13 months \|$/);
+  });
 });
