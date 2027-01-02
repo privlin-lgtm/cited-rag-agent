@@ -367,6 +367,10 @@ describe('uncitedEnds', () => {
     expect(uncited([...table, [`\n| PSD2 | 13 months |\n${separator}`]])).toHaveLength(1);
   });
 
+  it.each(['---|---', '|---|---|'])('marks an uncited first row between two %s lines', (separator) => {
+    expect(uncited([[`| Rule | Limit |\n${separator}\n| PSD2 | 13 months |\n${separator}\n`], ['| Reg E | 60 days |', true]])).toHaveLength(1);
+  });
+
   it.each(['---|---', '|---|---'])('marks a lone uncited row when %s but no table row follows it', (separator) => {
     expect(flagged(`| PSD2 | 13 months |\n${separator}`)).toBe(1);
   });

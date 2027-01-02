@@ -65,7 +65,7 @@ export const Prose = ({ pieces, className }: { pieces: ReactNode[]; className?: 
   const flushRows = () => {
     if (rows.length === 1) paragraph(rows[0]);
     if (rows.length > 1) {
-      const header = SEPARATOR.test(textOf(rows[1])) ? rows[0] : undefined;
+      const header = SEPARATOR.test(textOf(rows[1])) ? [...rows[0], ...rows[1].filter((piece) => typeof piece !== 'string')] : undefined;
       out.push(
         <div key={`table-${out.length}`} className="my-2 overflow-x-auto">
           <table className="border-collapse text-sm">

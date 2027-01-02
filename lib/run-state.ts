@@ -30,19 +30,33 @@ export type ExcerptsOnly = { step: StepEvent; excerpts: Excerpt[] };
 
 export type RunState = { steps: StepEvent[]; pending: string; citations?: CitationsEvent; error?: ErrorEvent; excerptsOnly?: Excerpt[]; done?: DoneEvent };
 
-const LINK = /\[([^[\]]+)\]\((?:[^)\s]*[#/.:][^)\s]*)?\)/g;
-const unlink = (text: string) => text.replace(LINK, '$1');
+const LINK_TEXT = String.raw`\[((?:[^[\]]|\[[^[\]]*\])+)\]`;
+const LINK_TARGET = String.raw`(?:(?:https?:|mailto:|www\.|\.{0,2}/|#)(?:[^()\s]|\([^()\s]*\))*|[\w/-]+\.(?:pdf|md|txt|html?)(?:#[^()\s]*)?)?`;
+const LINK = new RegExp(String.raw`${LINK_TEXT}\(${LINK_TARGET}(?:\s+"[^"]*")?\)`, 'gi');
+
+const unlink = (segments: CitationsEvent['segments']) => {
+  const cuts = [...segments.map(({ text }) => text).join('').matchAll(LINK)].flatMap(({ index, 0: link, 1: shown }) => [
+    [index, index + 1],
+    [index + 1 + shown.length, index + link.length],
+  ]);
+  let at = 0;
+  return segments.map(({ text, refs }) => {
+    const start = at;
+    at += text.length;
+    return { text: text.split('').filter((_, i) => !cuts.some(([from, to]) => start + i >= from && start + i < to)).join(''), refs };
+  });
+};
 
 export const initialRun: RunState = { steps: [], pending: '' };
 
 export const reduce = (state: RunState, event: WireEvent): RunState => {
   switch (event.type) {
     case 'answer':
-      return { ...state, pending: unlink(state.pending + event.text) };
+      return { ...state, pending: (state.pending + event.text).replace(LINK, '$1') };
     case 'step':
       return { ...state, steps: [...state.steps, event], pending: state.steps.some(({ round }) => round === event.round) ? state.pending : '' };
     case 'citations':
-      return { ...state, citations: { ...event, segments: event.segments.map(({ text, refs }) => ({ text: unlink(text), refs })) }, pending: '' };
+      return { ...state, citations: { ...event, segments: unlink(event.segments) }, pending: '' };
     case 'error':
       return { ...state, error: event, pending: '' };
     case 'done':
