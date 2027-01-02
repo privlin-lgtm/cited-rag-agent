@@ -93,7 +93,8 @@ if (
   new RegExp(`${api}.*(?:${mergePath}|\\/merges\\b|\\brepos\\/\\S*%[0-9a-f]{2}|git\\/refs\\/heads\\/(?:main|master|sandbox|qa)\\b|\\bbranch=(?:main|master|sandbox|qa)\\b)`, 'is').test(flat) ||
   (graphql.test(flat) &&
     (/=@|\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/i.test(flat) ||
-      /\s(?:--input|-T|--upload-file)\b|\bquery=[$`]|\s(?:-[a-zA-Z]*d|--data[\w-]*|--json)[\s=]*[@$`]/.test(flat))) ||
+      /\s--input\b|\bquery=[$`]/.test(flat) ||
+      (/\bcurl\b/i.test(flat) && /\s(?:-[^\s-]*d|--data[\w-]*|--json)[\s=]*[@$`]|\s(?:-[^\sX-]*T|--upload-file\b)/.test(flat)))) ||
   (/\bgh\s+api\b.*\/contents\//s.test(raw) &&
     /\s(?:-X|--method)[=\s]*(?:PUT|DELETE|POST|PATCH)\b|\s-[fF]\s|\s--(?:raw-)?field[=\s]|\s--input[=\s]/i.test(raw) &&
     !/\bbranch=(?!(?:main|master|sandbox|qa)\b)[\w./-]+/.test(raw)) ||

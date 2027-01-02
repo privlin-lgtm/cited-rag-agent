@@ -129,6 +129,8 @@ describe('production-gate', () => {
     ['gh pr merge split inside a word', 'gh pr me\\\nrge 70'],
     ['a curl GraphQL body as a JSON file', 'curl https://api.github.com/graphql --json @merge.json'],
     ['a curl GraphQL body file behind joined flags', 'curl -sd @merge.json https://api.github.com/graphql'],
+    ['a curl GraphQL body in a variable behind joined flags', 'curl https://api.github.com/graphql -sSd "$b"'],
+    ['a curl GraphQL upload behind joined flags', 'curl https://api.github.com/graphql -sT merge.json'],
     ['a push to sandbox with flags before push', 'git -C . -c a=b --no-pager push origin sandbox'],
     ['a curl write to master', 'curl -X PATCH https://api.github.com/repos/privlin-lgtm/cited-rag-agent/git/refs/heads/master -d @x.json'],
     ['a curl merge with a percent-encoded path', 'curl -X PUT https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70/%6derge'],
@@ -155,6 +157,8 @@ describe('production-gate', () => {
     'gh pr -R privlin-lgtm/cited-rag-agent list --search merge',
     "gh api graphql -f query='{ viewer { login } }' | column -t",
     "gh api graphql -f query='{ viewer { login } }' -t '{{.data}}'",
+    "gh api graphql -f query='{ viewer { login } }' | cut -d$'\\t' -f2",
+    "gh api graphql -f query='{ viewer { login } }' --jq .data | date -d \"$d\"",
     'gh pr view 70 && git merge --no-edit FETCH_HEAD',
     'curl https://api.github.com/repos/privlin-lgtm/cited-rag-agent/pulls/70',
   ])('lets %s through', (command) => {
