@@ -11,8 +11,9 @@ const flat = raw.replace(/["'\\]/g, '');
 const guarded = new Set(['main', 'master', 'sandbox', 'qa']);
 const vercel = '(?<![\\w-])(?:vercel|vc)(?![\\w-])';
 const flags = '(?:\\s+-\\S+(?:\\s+[^\\s-]\\S*)?){0,20}';
-const mergePath = '\\/pulls\\/(?:\\$\\((?:[^()]|\\([^()]*\\))*\\)|`[^`]*`|(?!\\$\\()[^\\s/<`])+\\/[\\w/]*merge\\b(?!-)';
+const mergePath = '\\/pulls\\/(?:\\$\\((?:[^()]|\\([^()]*\\))*\\)|\\$\\{[^}]*\\}|`[^`]*`|(?!\\$[({])[^\\s/<`])+\\/[\\w/]*merge\\b(?!-)';
 const api = '(?:\\bgh\\s+api\\b|\\bapi\\.github\\.com\\b)';
+const graphql = new RegExp(`${api}.*\\bgraphql\\b`, 'is');
 
 const onGuardedBranch = () => {
   const { status, stdout } = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8' });
@@ -88,7 +89,11 @@ if (/\bgh\s+api\b.*(?:\/pulls\/\d+\/merge\b|\s(?:-[fF]|--(?:raw-)?field)[\s=]*me
 if (
   /\bVERCEL_ENV\s*=\s*["']?production\b/i.test(raw) ||
   new RegExp(`${api}.*(?:${mergePath}|\\/merges\\b|\\brepos\\/\\S*%[0-9a-f]{2}|git\\/refs\\/heads\\/(?:main|master|sandbox|qa)\\b|\\bbranch=(?:main|master|sandbox|qa)\\b)`, 'is').test(flat) ||
-  flat.split(/&&|\|\||;/).some((part) => new RegExp(`${api}.*\\bgraphql\\b`, 'is').test(part) && /=@|\s(?:--input|-T|--upload-file)\b|\bquery=[$`]|\s(?:-d|--data[\w-]*|--json)[\s=]*[@$`]|\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/i.test(part)) ||
+  (graphql.test(flat) && /\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/i.test(flat)) ||
+  command
+    .split(/&&|[;|]/)
+    .map((part) => unquote(part).replace(/["'\\]/g, ''))
+    .some((part) => graphql.test(part) && /=@|\s(?:--input|-T|--upload-file)\b|\bquery=[$`]|\s(?:-d|--data[\w-]*|--json)[\s=]*[@$`]/.test(part)) ||
   (/\bgh\s+api\b.*\/contents\//s.test(raw) &&
     /\s(?:-X|--method)[=\s]*(?:PUT|DELETE|POST|PATCH)\b|\s-[fF]\s|\s--(?:raw-)?field[=\s]|\s--input[=\s]/i.test(raw) &&
     !/\bbranch=(?!(?:main|master|sandbox|qa)\b)[\w./-]+/.test(raw)) ||
