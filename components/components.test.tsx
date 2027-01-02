@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { CitationCheck, Excerpt } from '../lib/agent/citations';
 import type { StepEvent } from '../lib/agent/loop';
 import type { Notice } from '../lib/notice';
-import { initialRun, type CitationsEvent, type RunState } from '../lib/run-state';
+import { initialRun, passages, type CitationsEvent, type RunState } from '../lib/run-state';
 import { AnswerPanel } from './answer-panel';
 import { DocumentsPanel } from './documents-panel';
+import { EarlierQuestions, type EarlierQuestion } from './earlier-questions';
 import { ExcerptsPanel } from './excerpts-panel';
 import { Timeline } from './timeline';
 import { Workspace } from './workspace';
@@ -68,6 +69,42 @@ describe('AnswerPanel problems and errors', () => {
   });
 });
 
+describe('AnswerPanel excerpts-only answer', () => {
+  const problem: Notice = { message: "The demo's question budget for today is used up. You can try again at 02:00.", limit: true };
+  const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Thirty minutes.', cited: false }] };
+  const answer = (excerpts: Excerpt[]) =>
+    renderToStaticMarkup(
+      <AnswerPanel run={{ ...initialRun, steps: [step()], excerptsOnly: excerpts }} running={false} problem={problem} />,
+    );
+
+  it('is labelled as excerpts in the amber badge, under the limit notice, with no citation count', () => {
+    const html = answer([excerpt]);
+    expect(html).toContain('You can try again at 02:00.');
+    expect(html).toContain('>excerpts, not a written answer<');
+    expect(html).toContain('They may not answer your question.');
+    expect(html).toContain('amber');
+    expect(html).not.toMatch(/green|emerald|citations? checked|no citations|bg-red-50/);
+  });
+
+  it('says so when the search found nothing', () => {
+    expect(answer([])).toContain('found no matching passage');
+    expect(answer([])).not.toContain('closest matches');
+  });
+
+  it('says there is no passage to show, not the idle hint and not that nothing was found, when there is neither an answer nor a passage', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[]} noAnswer />);
+    expect(html).toContain('No passage to show. The steps list what any search found.');
+    expect(html).not.toContain('appear here');
+  });
+
+  it('shows whole passages with nothing highlighted, under a heading that says no answer was generated', () => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt]} noAnswer />);
+    expect(html).toContain('Retrieved passages (no answer generated)');
+    expect(html).toContain('Thirty minutes.');
+    expect(html).not.toContain('<mark');
+  });
+});
+
 describe('DocumentsPanel upload notice', () => {
   const panel = (uploadError: Notice) =>
     renderToStaticMarkup(<DocumentsPanel documents={[]} selected={new Set()} onToggle={() => {}} onToggleAll={() => {}} onUpload={() => {}} onDelete={() => {}} uploading={false} uploadError={uploadError} />);
@@ -83,11 +120,13 @@ describe('DocumentsPanel upload notice', () => {
 });
 
 describe('AnswerPanel citation header and markers', () => {
+  const STOPPED = 'This answer stopped before the end and may leave parts of the question out.';
+  const UNSEARCHED = 'Claude did not search the documents for this answer.';
   const NOT_CHECKED = 'This answer has no checked citation. Treat it as unverified.';
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const failed: CitationCheck = { ok: false, reason: 'text' };
-  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete') =>
-    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, citations: { type: 'citations', status, segments, results, excerpts: [] } }} running={false} />);
+  const answer = (results: CitationCheck[], segments: CitationsEvent['segments'], status: CitationsEvent['status'] = 'complete', steps = [step()], stopped?: CitationsEvent['stopped']) =>
+    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps, citations: { type: 'citations', status, stopped, segments, results, excerpts: [] } }} running={false} />);
   const badge = (html: string, text: string) => html.match(new RegExp(`<span class="([^"]*)">${text}</span>`))?.[1];
   const count = (html: string, needle: string) => html.split(needle).length - 1;
 
@@ -100,7 +139,7 @@ describe('AnswerPanel citation header and markers', () => {
 
   it('counts one checked and one failed citation, with one [n] link and one "unchecked" badge', () => {
     const html = answer([checked, failed], [{ text: 'First.', refs: [0] }, { text: ' Second.', refs: [1] }]);
-    expect(badge(html, '1 of 2 citations checked')).toContain('bg-emerald-50');
+    expect(badge(html, '1 of 2 citations checked')).toContain('bg-amber-50');
     expect(count(html, 'href="#excerpt-1"')).toBe(1);
     expect(count(html, 'href="#excerpt-')).toBe(1);
     expect(count(html, '>unchecked<')).toBe(1);
@@ -123,12 +162,80 @@ describe('AnswerPanel citation header and markers', () => {
     expect(html).not.toContain('citations checked');
   });
 
-  it('keeps the cut-off badge beside "no citations"', () => {
-    expect(answer([], [{ text: 'Partial.', refs: [] }], 'cut_off')).toContain('>cut off<');
+  it('is green when the answer is complete and every sentence is cited', () => {
+    const html = answer([checked], [{ text: 'Thirty minutes.', refs: [0] }]);
+    expect(badge(html, '1 of 1 citations checked')).toContain('bg-emerald-50');
+    expect(html).not.toContain('>no citation<');
+    expect(html).not.toContain(STOPPED);
+  });
+
+  it('puts the cut-off warning in the badge of an answer that cites nothing', () => {
+    const html = answer([], [{ text: 'The documents do not cover this. The', refs: [] }], 'cut_off');
+    expect(badge(html, 'cut off · no citations')).toContain('bg-amber-50');
+    expect(html).toContain(STOPPED);
+  });
+
+  it('says searching stopped, not the answer, when the question reached its spending limit', () => {
+    const html = answer([checked], [{ text: 'Thirty minutes.', refs: [0] }], 'cut_off', [step()], 'spending');
+    expect(badge(html, 'cut off · 1 of 1 citations checked')).toContain('bg-amber-50');
+    expect(html).toContain('Searching stopped at the spending limit for one question, so this answer may leave parts of the question out.');
+    expect(html).not.toContain(STOPPED);
+  });
+
+  it("marks the uncited security tip and turns the badge amber (the answer recorded for Yuval's test 6)", () => {
+    const html = answer(
+      [checked, checked, { ...checked, excerpt: 2 }, checked],
+      [
+        { text: "Mojaloop's Account Lookup Service (ALS) is a generic central-service component of core Mojaloop. It provides routing and alignment to the Mojaloop API Specification", refs: [0] },
+        { text: ', and ', refs: [] },
+        { text: 'supports multiple look-up registries (Oracles)', refs: [1] },
+        { text: '. It implements use-cases including ', refs: [] },
+        { text: 'Participant Look-up, Party Look-up, and managing Participants Registry information', refs: [2] },
+        { text: ', and in effect acts as ', refs: [] },
+        { text: 'a switch with a persistence store for managing routing rules and configuration', refs: [3] },
+        { text: '.\n\nFor general security, use strong, unique passwords with multi-factor authentication and keep your software up to date.', refs: [] },
+      ],
+    );
+    expect(badge(html, '4 of 4 citations checked · 1 sentence without a citation')).toContain('bg-amber-50');
+    expect(html).not.toContain('bg-emerald-50');
+    expect(html).toMatch(/keep your software up to date\.<\/span><span><span class="[^"]*bg-amber-50[^"]*" title="No passage is cited for this sentence\.">no citation<\/span>/);
+    expect(count(html, '>no citation<')).toBe(1);
+  });
+
+  it("warns in the badge and in a line of its own when the answer was cut off (the ending recorded for Yuval's test 9)", () => {
+    const html = answer(
+      Array.from({ length: 34 }, () => checked),
+      [
+        { text: '## 2. Fee disclosure rules\n- **CFPB Compliance Guide:** ', refs: [] },
+        { text: 'Amounts disclosed must generally be exact.', refs: Array.from({ length: 34 }, (_, i) => i) },
+        { text: '\n- **CFPB Examination Procedures:** These turn the', refs: [] },
+      ],
+      'cut_off',
+    );
+    expect(badge(html, 'cut off · 34 of 34 citations checked')).toContain('bg-amber-50');
+    expect(html).not.toContain('bg-emerald-50');
+    expect(html).toContain(STOPPED);
+    expect(html).not.toContain('>no citation<');
+  });
+
+  it('marks an uncited table row inside its last cell and keeps the table', () => {
+    const html = answer([checked], [{ text: '| Rule | Limit |\n|---|---|\n| Regulation E | 30 minutes', refs: [0] }, { text: ' |\n| PSD2 | 13 months |', refs: [] }]);
+    expect(html.match(/<td /g)).toHaveLength(4);
+    expect(html.split('<td').find((cell) => cell.includes('13 months'))).toContain('>no citation<');
+    expect(count(html, '>no citation<')).toBe(1);
+  });
+
+  it('warns in the badge and in a line of its own when Claude answered without searching', () => {
+    const segments = [{ text: 'The documents do not cover this.', refs: [] }];
+    const html = answer([], segments, 'complete', []);
+    expect(badge(html, 'answered without searching · no citations')).toContain('bg-amber-50');
+    expect(html).toContain(UNSEARCHED);
+    expect(answer([], segments)).not.toContain(UNSEARCHED);
   });
 
   it('shows a declined answer as the declined message with no badge', () => {
-    const html = answer([], [], 'declined');
+    const html = answer([], [], 'declined', []);
+    expect(html).not.toContain(UNSEARCHED);
     expect(html).toContain('Claude declined to answer this question.');
     expect(html).not.toMatch(/no citations|citations checked|rounded-full/);
     expect(html).not.toContain(NOT_CHECKED);
@@ -138,7 +245,7 @@ describe('AnswerPanel citation header and markers', () => {
 describe("AnswerPanel formatting of the model's text", () => {
   const checked: CitationCheck = { ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] };
   const answer = (segments: CitationsEvent['segments'], results: CitationCheck[] = []) =>
-    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, citations: { type: 'citations', status: 'complete', segments, results, excerpts: [] } }} running={false} />);
+    renderToStaticMarkup(<AnswerPanel run={{ ...initialRun, steps: [step()], citations: { type: 'citations', status: 'complete', segments, results, excerpts: [] } }} running={false} />);
 
   it('shows a heading line as a bold paragraph, without its markers or a heading element', () => {
     const html = answer([{ text: '## Summary\nA sender has 30 minutes to cancel.', refs: [] }]);
@@ -169,7 +276,7 @@ describe("AnswerPanel formatting of the model's text", () => {
     for (const text of ['Fees | Taxes', '| Fees | Taxes |']) {
       const html = answer([{ text, refs: [] }]);
       expect(html).not.toContain('<table');
-      expect(html).toContain(`<span>${text}</span></p>`);
+      expect(html).toMatch(/<p [^>]*><span>\|? ?Fees \| Taxes/);
     }
   });
 
@@ -180,8 +287,18 @@ describe("AnswerPanel formatting of the model's text", () => {
   });
 });
 
+describe('Timeline with no steps', () => {
+  const timeline = (running: boolean, answered: boolean) => renderToStaticMarkup(<Timeline steps={[]} running={running} answered={answered} />);
+
+  it('says that no search ran once an answer arrived, and not before', () => {
+    expect(timeline(false, true)).toContain('No search ran for this question.');
+    expect(timeline(false, false)).toContain('Searches appear here as they happen.');
+    expect(timeline(true, false)).not.toMatch(/No search ran|Searches appear/);
+  });
+});
+
 describe('Timeline score labels', () => {
-  const timeline = (steps: StepEvent[]) => renderToStaticMarkup(<Timeline steps={steps} running={false} />);
+  const timeline = (steps: StepEvent[]) => renderToStaticMarkup(<Timeline steps={steps} running={false} answered={false} />);
 
   it('labels search_documents scores as similarity and keyword scores as keyword rank', () => {
     expect(timeline([step()]).replace(/<[^>]*>/g, '')).toContain('p. 1 similarity 0.612');
@@ -217,7 +334,9 @@ describe('ExcerptsPanel', () => {
     expect(html).toContain('<br/>');
     expect(html).toContain('3.2.1 Heading');
     expect(html).not.toMatch(/\*\*|\]\(|<br \/>|#####/);
-    expect(html.match(/<mark /g)).toHaveLength(2);
+    const [shown, whole] = html.split('<details');
+    expect(shown.match(/<mark /g)).toHaveLength(2);
+    expect(whole.match(/<mark /g)).toHaveLength(2);
   });
 
   it('renders <sup> footnote markers in .md excerpts as superscript, with a link inside shown as its text', () => {
@@ -228,6 +347,14 @@ describe('ExcerptsPanel', () => {
     expect(renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt('regulation-e-subpart-b.txt', marked)]} noAnswer={false} />)).toContain('&lt;sup&gt;2&lt;/sup&gt;');
   });
 
+  it('links a PDF excerpt to its cited page and any other file to the document', () => {
+    const link = (file: string, locator: string) =>
+      renderToStaticMarkup(<ExcerptsPanel excerpts={[{ ...excerpt(file, blocks), locator, sourceUrl: 'https://example.org/source' }]} noAnswer={false} />).match(/href="([^"]*)"/)?.[1];
+    expect(link('guide.pdf', 'p. 12')).toBe('https://example.org/source#page=12');
+    expect(link('regulation-e-subpart-b.txt', 'lines 1–4')).toBe('https://example.org/source');
+    expect(link('settlement-basic-concepts.md', '§ Intro')).toBe('https://example.org/source');
+  });
+
   it('shows the stored text of other files as it is', () => {
     const html = panel('regulation-e-subpart-b.txt');
     expect(html).toContain('**Note:** see [Generic Transaction Patterns](#generic-transaction-patterns).');
@@ -235,8 +362,87 @@ describe('ExcerptsPanel', () => {
     expect(html).not.toContain('<strong>');
   });
 
+  const LEAD = '<span class="text-zinc-500 dark:text-zinc-400">';
+  const GAP = '<span class="select-none text-zinc-500 dark:text-zinc-400">… </span>';
+  const shown = (file: string, cited: boolean[], texts: string[]) => {
+    const html = renderToStaticMarkup(<ExcerptsPanel excerpts={[excerpt(file, texts.map((text, i) => ({ text, cited: cited[i] })))]} noAnswer={false} />);
+    const [snippet, whole = ''] = html.split('<details');
+    return { snippet, whole };
+  };
+  const RULE = ['Fees are listed in section 4.', 'A transfer fee is $5.', 'This fee is waived for members.', 'Refunds take 10 days.'];
+
+  it('shows the sentence before a cited sentence that opens with "This", greyed and outside the highlight, with gaps as ellipses', () => {
+    const { snippet, whole } = shown('rule.txt', [false, false, true, false], RULE);
+    expect(snippet).toContain(`${GAP}${LEAD}A transfer fee is $5. </span><mark`);
+    expect(snippet).toContain('This fee is waived for members. </mark>');
+    expect(snippet.indexOf('</mark>')).toBeLessThan(snippet.lastIndexOf(GAP));
+    expect(snippet).not.toMatch(/Fees are listed|Refunds take/);
+    expect(snippet.match(/<mark /g)).toHaveLength(1);
+    expect(whole).toContain('Show whole passage');
+    for (const text of RULE) expect(whole).toContain(text);
+    expect(whole).not.toContain(LEAD);
+  });
+
+  it('adds no lead-in when the cited sentence opens on its own', () => {
+    const { snippet } = shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Members pay no fee.', RULE[3]]);
+    expect(snippet).not.toContain(LEAD);
+    expect(snippet).not.toContain('A transfer fee');
+    expect(snippet).toContain(`<p class="leading-relaxed text-zinc-700 dark:text-zinc-300 [:has(&gt;details[open])&gt;&amp;]:hidden">${GAP}<mark`);
+    expect(snippet.split(GAP)).toHaveLength(3);
+  });
+
+  it.each([
+    ['It', 'It applies to every transfer.'],
+    ['However', 'However, members pay nothing.'],
+    ['these', 'these fees are capped.'],
+    ['For example', 'For example, a $50 transfer costs $5.'],
+    ['bold Markdown', '**However**, members pay nothing.'],
+    ['a list marker', '- They are refunded in full.'],
+    ['a numbered list marker', '1. This applies to cards.'],
+    ['a lettered list marker', 'a) It ends on the 10th.'],
+    ['a plus list marker', '+ Such transfers are free.'],
+    ['a link', '[This section](#fees) applies.'],
+    ['an apostrophe', "It's capped at $10."],
+  ])('treats a sentence opening with %s as needing its lead-in', (_, text) => {
+    const { snippet } = shown('rule.md', [false, false, true, false], [RULE[0], RULE[1], text, RULE[3]]);
+    expect(snippet).toContain(`${LEAD}A transfer fee is $5. </span><mark`);
+  });
+
+  it('does not take a word that only starts with one of those words as a lead-in cue', () => {
+    expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], 'Items over $500 need approval.', RULE[3]]).snippet).not.toContain(LEAD);
+    for (const text of ['Thistle Bank charges $5.', 'IT systems must log access.', 'So-called push payments are covered.', 'THIS PART applies.', 'And/or both apply.'])
+      expect(shown('rule.txt', [false, false, true, false], [RULE[0], RULE[1], text, RULE[3]]).snippet).not.toContain(LEAD);
+  });
+
+  it('adds no lead-in at the start of the chunk or when the sentence before is cited too', () => {
+    const first = shown('rule.txt', [true, false, false, false], ['This fee is waived.', ...RULE.slice(1)]).snippet;
+    expect(first).not.toContain(LEAD);
+    expect(first).toContain('[:has(&gt;details[open])&gt;&amp;]:hidden"><mark');
+    const both = shown('rule.txt', [false, true, true, false], RULE).snippet;
+    expect(both).not.toContain(LEAD);
+    expect(both.match(/<mark /g)).toHaveLength(2);
+    expect(both.match(/… <\/span>/g)).toHaveLength(2);
+  });
+
+  it('greys the lead-in and offers the toggle when the lead-in is the only uncited sentence', () => {
+    const { snippet, whole } = shown('rule.txt', [false, true], ['A transfer fee is $5.', 'This fee is waived for members.']);
+    expect(snippet).toContain(`${LEAD}A transfer fee is $5. </span><mark`);
+    expect(snippet).not.toContain(GAP);
+    expect(whole).toContain('Show whole passage');
+  });
+
+  it('shows the whole chunk with no toggle when every sentence is cited or none is', () => {
+    for (const cited of [[true, true, true, true], [false, false, false, false]]) {
+      const { snippet, whole } = shown('rule.txt', cited, RULE);
+      expect(whole).toBe('');
+      expect(snippet).not.toContain('Show whole passage');
+      expect(snippet).not.toContain(GAP);
+      for (const text of RULE) expect(snippet).toContain(text);
+    }
+  });
+
   const BEFORE = 'The passages behind each checked citation appear here, with the cited sentences highlighted.';
-  const CITES_NONE = 'This answer cites no passage, so there is no excerpt to show. The steps show what was searched.';
+  const CITES_NONE = 'This answer cites no passage, so there is no excerpt to show. The steps show any searches that ran.';
   const NONE_PASSED = "None of this answer's citations passed the check, so no excerpt is shown.";
   const DECLINED = 'Claude declined to answer, so there is no excerpt to show.';
   const ended = (status: CitationsEvent['status'], results: CitationCheck[], excerpts: Excerpt[] = []): CitationsEvent => ({ type: 'citations', status, segments: [], results, excerpts });
@@ -258,6 +464,61 @@ describe('ExcerptsPanel', () => {
     const html = empty(ended('complete', [{ ok: true, excerpt: 1, chunkId: '1', blocks: [0, 1] }], [excerpt('rule.txt', [{ text: 'Cancel within 30 minutes.', cited: true }])]));
     for (const message of [BEFORE, CITES_NONE, NONE_PASSED, DECLINED]) expect(html).not.toContain(message);
     expect(html).toContain('Cancel within 30 minutes.');
+  });
+});
+
+describe('EarlierQuestions', () => {
+  const excerpt: Excerpt = { n: 1, chunkId: '10', documentId: 'd', file: 'a.md', locator: 'Cancellation', sourceUrl: null, blocks: [{ text: 'Cancel within 30 minutes.', cited: true }] };
+  const answered = (question: string): EarlierQuestion => ({
+    question,
+    run: {
+      ...initialRun,
+      steps: [step()],
+      citations: { type: 'citations', status: 'complete', segments: [{ text: 'Thirty minutes.', refs: [0] }], results: [{ ok: true, excerpt: 1, chunkId: '10', blocks: [0, 1] }], excerpts: [excerpt] },
+    },
+  });
+  const list = (...earlier: EarlierQuestion[]) => renderToStaticMarkup(<EarlierQuestions earlier={earlier} />);
+
+  it('renders nothing before there is an earlier question', () => {
+    expect(list()).toBe('');
+  });
+
+  it('keeps each question with its answer, badge, steps and excerpts, oldest first', () => {
+    const html = list(answered('How long to cancel?'), answered('And for a card?'));
+    expect(html.indexOf('How long to cancel?')).toBeLessThan(html.indexOf('And for a card?'));
+    for (const text of ['Thirty minutes.', '1 of 1 citations checked', 'Steps (1)', 'Cancel within 30 minutes.']) expect(html.split(text)).toHaveLength(3);
+  });
+
+  it('gives every excerpt its own id, apart from the current answer, and links each marker to the excerpt of its own question', () => {
+    const html = list(answered('One?'), answered('Two?')) + renderToStaticMarkup(<ExcerptsPanel {...passages(answered('Three?').run)} />);
+    const ids = [...html.matchAll(/ id="([^"]*)"/g)].map(([, id]) => id);
+    expect(ids).toEqual(['question-1', 'question-1-excerpt-1', 'question-2', 'question-2-excerpt-1', 'excerpt-1']);
+    expect([...html.matchAll(/href="#([^"]*excerpt[^"]*)"/g)].map(([, id]) => id)).toEqual(['question-1-excerpt-1', 'question-2-excerpt-1']);
+  });
+
+  it('is not a live region, names each region after its question and nests its headings under the question', () => {
+    const html = list(answered('One?'), answered('Two?'));
+    expect(html).not.toContain('aria-live');
+    const labels = [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, label]) => label);
+    expect(labels).toContain('Answer to question 2');
+    expect(new Set(labels).size).toBe(labels.length);
+    expect([...html.matchAll(/<h(\d)/g)].map(([, level]) => level).join('')).toBe('2344344');
+  });
+
+  it('keeps the limit notice and the passages of an excerpts-only answer', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, steps: [step()], excerptsOnly: [excerpt] }, problem: { message: 'The budget for today is used up.', limit: true } });
+    for (const text of ['The budget for today is used up.', 'excerpts, not a written answer', 'Retrieved passages (no answer generated)', 'Cancel within 30 minutes.']) expect(html).toContain(text);
+  });
+
+  it('says no search ran, not that searches will appear, when the question failed before its first step', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, error: { type: 'error', message: 'Overloaded', excerpts: [] } } });
+    expect(html).toContain('No search ran for this question.');
+    expect(html).not.toContain('Searches appear here');
+  });
+
+  it('keeps the error and the passages of a question that got no answer', () => {
+    const html = list({ question: 'One?', run: { ...initialRun, steps: [step()], error: { type: 'error', message: 'Overloaded', excerpts: [excerpt] } } });
+    for (const text of ['No answer generated.', 'Overloaded', 'Cancel within 30 minutes.']) expect(html).toContain(text);
   });
 });
 

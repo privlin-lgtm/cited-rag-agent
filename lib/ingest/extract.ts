@@ -54,7 +54,17 @@ const pdfParagraphs = (lines: string[]): Paragraph[] => {
   return groups.map(({ text, first }) => ({ text: text.join('\n'), lines: [first, first + text.length - 1] }));
 };
 
-const headingText = (raw: string) => raw.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_]/g, '').trim();
+const MAX_HEADING_CHARS = 120;
+const headingText = (raw: string) => raw.replace(/\[([^\][]+)\]\([^)[]*\)/g, '$1').replace(/[`*_]/g, '').trim().slice(0, MAX_HEADING_CHARS).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+
+const headingOf = (line: string) => {
+  const opening = /^(#{1,6})\s+(?=\S)/.exec(line);
+  if (!opening) return;
+  const title = line.slice(opening[0].length).trimEnd();
+  let end = title.length;
+  while (end > 1 && title[end - 1] === '#') end--;
+  return { level: opening[1].length, title: headingText(title.slice(0, end)) };
+};
 
 const headingPath = (path: string[]) =>
   path.filter((segment, i, all) => segment && segment !== all.slice(0, i).findLast(Boolean)).join(' › ') || 'Preamble';
@@ -63,22 +73,25 @@ const markdownParts = (source: string): Part[] => {
   const path: string[] = [];
   const parts: Part[] = [];
   let buffer: string[] = [];
+  let hasBody = false;
   let fenced = false;
   const flush = () => {
     const paragraphs = blocks(buffer, true);
     if (paragraphs.length) parts.push({ locator: `§ ${headingPath(path)}`, paragraphs });
     buffer = [];
+    hasBody = false;
   };
   for (const line of source.replace(FRONT_MATTER, '').split('\n')) {
     if (FENCE.test(line)) fenced = !fenced;
     if (!fenced && IMAGE_ONLY.test(line)) continue;
-    const heading = !fenced && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    const heading = fenced ? undefined : headingOf(line);
     if (heading) {
-      if (buffer.some((previous) => previous.trim() && !HEADING.test(previous))) flush();
-      path.length = heading[1].length - 1;
-      path[heading[1].length - 1] = headingText(heading[2]);
+      if (hasBody) flush();
+      path.length = heading.level - 1;
+      path[heading.level - 1] = heading.title;
     }
     buffer.push(line);
+    hasBody ||= Boolean(line.trim()) && !HEADING.test(line);
   }
   flush();
   return parts;

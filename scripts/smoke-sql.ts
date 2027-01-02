@@ -10,6 +10,7 @@ import { addCost, addEmbedTokens, assertEmbedBudget, deleteExpiredWindows, relea
 import { keywordSearch, semanticSearch } from '../lib/search';
 import { ingestUpload } from '../lib/upload';
 import { corpusState } from './eval';
+import { documentsNotIn, removeDocuments } from './ingest-corpus';
 import { isApplied, migrate } from './migrate';
 
 class Rollback extends Error {}
@@ -59,6 +60,14 @@ export const steps: SmokeStep[] = [
     step('search: keyword, scoped to the smoke document');
     const keyword = await keywordSearch(db, '"1005.33"', { k: 3, documentIds: [id] });
     if (!keyword.length) throw new Error('keyword search returned no hit');
+  },
+  async ({ db, step }) => {
+    step('ingest: find and remove a document that left the manifest');
+    await ingestDocument(db, fakeEmbedder, { collection: COLLECTION, filename: 'retired.md', kind: 'md', data: bytes(sample) });
+    const dropped = await documentsNotIn(db, COLLECTION, ['smoke.md']);
+    if (dropped.map(({ filename }) => filename).join() !== 'retired.md') throw new Error('the retired document was not found');
+    await removeDocuments(db, COLLECTION, ['retired.md']);
+    if ((await documentsNotIn(db, COLLECTION, ['smoke.md'])).length) throw new Error('the retired document was not removed');
   },
   async ({ db, step }) => {
     step('eval: corpus freshness select');

@@ -1,10 +1,16 @@
 import { readFile } from 'node:fs/promises';
+import { extractText, getResolvedPDFJS } from 'unpdf';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrate } from '../scripts/migrate';
 import { pgliteDb, type Db } from './db';
 import { fakeEmbedder } from './fake-embedder';
 import { makePdf } from './test-pdf';
 import { ingestUpload, MAX_UPLOAD_BYTES, MAX_UPLOAD_TOKENS, prepareUpload, UploadError, uploadFilename } from './upload';
+
+vi.mock('unpdf', async (original) => {
+  const unpdf = await original<typeof import('unpdf')>();
+  return { ...unpdf, extractText: vi.fn(unpdf.extractText), getResolvedPDFJS: vi.fn(unpdf.getResolvedPDFJS) };
+});
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 let db: Db;
@@ -43,9 +49,11 @@ describe('prepareUpload', () => {
     expect(error).toMatchObject({ status: 413, message: 'The file is larger than 4 MB.' });
   });
 
-  it('rejects a PDF over 40 pages', async () => {
+  it('rejects a PDF over 40 pages without reading its pages', async () => {
+    vi.mocked(extractText).mockClear();
     const pages = Array.from({ length: 41 }, (_, i) => [`Topic ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} has some text.`]);
-    expect(await rejection(() => prepareUpload('long.pdf', makePdf(pages)))).toMatchObject({ status: 413 });
+    expect(await rejection(() => prepareUpload('long.pdf', makePdf(pages)))).toMatchObject({ status: 413, message: 'The PDF has 41 pages; the limit is 40.' });
+    expect(extractText).not.toHaveBeenCalled();
     expect(await prepareUpload('ok.pdf', makePdf(pages.slice(0, 40)))).toEqual({ filename: 'ok.pdf', kind: 'pdf' });
   });
 
@@ -53,6 +61,38 @@ describe('prepareUpload', () => {
     const error = await rejection(() => prepareUpload('scan.pdf', makePdf([[], []])));
     expect(error.status).toBe(422);
     expect(error.message).toContain('OCR is out of scope');
+  });
+
+  it.each([
+    ['opens', makePdf([['Text.']]), null],
+    ['is over the page limit', makePdf(Array.from({ length: 41 }, () => ['Text.'])), 413],
+    ['cannot be opened', bytes('Just text.'), 422],
+  ])('releases a PDF that %s', async (_name, data, status) => {
+    const pdfjs = await getResolvedPDFJS();
+    const released = vi.fn();
+    vi.mocked(getResolvedPDFJS).mockResolvedValueOnce({
+      ...pdfjs,
+      getDocument: (source) => {
+        const opening = pdfjs.getDocument(source);
+        const destroy = opening.destroy.bind(opening);
+        opening.destroy = () => destroy().then(released);
+        return opening;
+      },
+    });
+    expect(await prepareUpload('a.pdf', data).then(() => null, ({ status: refused }) => refused)).toBe(status);
+    expect(released).toHaveBeenCalledOnce();
+  });
+
+  it('logs a PDF.js error it cannot name while refusing the file, and lets a fault that is not about the file through', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(extractText).mockRejectedValueOnce(Object.assign(new Error('x is not a function'), { name: 'UnknownErrorException' }));
+    expect((await rejection(() => prepareUpload('a.pdf', makePdf([['Text.']])))).status).toBe(422);
+    expect(log).toHaveBeenCalledExactlyOnceWith('{"event":"pdf_unreadable","message":"x is not a function"}');
+    log.mockRestore();
+
+    const fault = new Error('PDF.js could not be resolved');
+    vi.mocked(extractText).mockRejectedValueOnce(fault);
+    await expect(prepareUpload('a.pdf', makePdf([['Text.']]))).rejects.toBe(fault);
   });
 });
 

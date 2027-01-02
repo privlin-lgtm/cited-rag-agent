@@ -1,5 +1,6 @@
 # Plan: cited-rag-agent  (from spec.md, 2026-10-07) · Status: approved
 Revised 2026-10-07 after the build session's review (`review-2026-10-07.md`).
+Revised 2026-11-22 after the promotion reviews (#74, #75): CLAUDE.md's rules since the 17 Nov trim (#63), and spec references by section instead of line number.
 
 Times are Israel time. The build runs in Claude Code on Paul's machine, from the repo root `C:\Users\privlin\Projects\personal-knowledge-RAG-system`. The planning session writes the prompts and Paul runs them. Each milestone is one PR; the agent pushes named branches and opens PRs, and Paul's merge is the release.
 
@@ -17,6 +18,11 @@ Times are Israel time. The build runs in Claude Code on Paul's machine, from the
 | M4 | Eval set (12–15 questions), `npm run eval` (hit@1/3/5, MRR), CI job with a pgvector service, job-summary table, threshold set from the first run | `m4-evals` → `sandbox` | Tue 13 Oct | **About 1.5 h of sessions plus review** |
 | M5 | Neon QA and production projects; GitHub Environments with production gated on Paul's approval; Vercel env scoping and `git.deploymentEnabled.master: false`; `pipeline.yml` (migrate, then ingest; on `master` it waits for Paul's approval, migrates, ingests, then runs `vercel deploy --prod`, which Vercel builds), plus QA in `cleanup.yml`, the GitHub Actions trigger for `/api/cron/cleanup` that the fix PR adds for Sandbox, because Vercel runs cron jobs on production only; first promotion sandbox → qa → master; before the first promotion, a build-time env check (validate E4) and security headers (validate S3: `X-Content-Type-Options: nosniff`, `frame-ancestors` or `X-Frame-Options`, `Referrer-Policy`; a CSP only with a test); the Sandbox stable URL keeps working throughout, because Paul's job applications link to it | `m5-environments` → `sandbox`, then promotion PRs | Wed 14 – Thu 15 Oct | **About 40 min of setup, plus the approvals in each promotion** |
 | M6 | README (architecture, running locally, "Local secrets" with `<!-- yanshuf-secrets -->`), demo script, responsive and Lighthouse pass, Claude PR review (brought forward to PR #15; see Model split); from the validate review: stop the agent when the visitor disconnects (E2), an explicit error for a `tool_use` stop with no tool block (E7), render or strip the model's headings and tables in the answer (E10), type `sessionId({ create: true })` as a string (E11), and an Excerpts message when an answer cites nothing; after the first promotion, the README's live link and the repository's About website point at production, with the Sandbox URL kept as the preview | `m6-readme` → `sandbox` → promotion | Wed 21 Oct | **Final walk-through Wed 21 Oct** |
+| Snippet | Plan branch 4 (link review 29 Nov, item 9): excerpts shrink to the cited sentences with `…` for gaps and a "Show whole passage" toggle, and a cited sentence that opens on a word pointing back ("this", "it", "however") gets the sentence before it from the same chunk, greyed and not highlighted; display only (Paul's card, 5 Dec) | `fix/snippet-lead-sentence` → `sandbox` | Tue 8 Dec | **None: standing sandbox OK** |
+| Citation regression | Plan branch 10 (link review 29 Nov, items 4 to 6): saved runs in `lib/fixtures/citation-regression.json`, hand-built from the committed corpus (recording needs Sandbox keys), replayed through `checkCitations` on PGlite in `npm test` with no API calls; test only, no app change | `claude/project-thread-jr55qp` (planned `fix/citation-regression-set`) → `sandbox` | Tue 8 Dec | **None: standing sandbox OK** |
+| Ingest diff | Plan branch 11 (link review 29 Nov evening, item 10): `npm run ingest:diff` ingests the corpus on PGlite with another commit's ingest code and with the working tree's, compares every stage per document and lists text that went missing, before branch 8 re-chunks anything; read-only, no SQL change, no paid call, no app change | `claude/project-thread-bl7616` (planned `fix/ingest-diff`) → `sandbox` | Thu 24 Dec | **None: standing sandbox OK** |
+| No-search flag | Link review 3 Dec, item 1: an answer given without a search says "answered without searching" in the badge, never in green or grey; no extra model call, no change to `lib/agent/`; `eval:answers` uses the same rule | `claude/project-thread-a3maw8` (planned `fix/flag-no-search-answers`) → `sandbox` | Thu 24 Dec | **None: standing sandbox OK** |
+| Earlier answers | Outside tester's feedback, 3 Dec: earlier questions and answers stay on the page above the question box, for display only; nothing from them is sent to Claude, and no change to `lib/agent/` or the API | `claude/project-thread-d7baln` → `sandbox` | Thu 24 Dec | **Merge when green: Paul's pick in the project thread, Fri 25 Dec** |
 
 The full set was due Wed 14 Oct, with Thu 15 as buffer. M4 started a day late, on Tue 13. M5 was built on Wed 14 and merged on Thu 15. The first promotion reached production on Wed 21 Oct, and M6 ran on Wed 21 Oct. Sunday 11 is TriviaFoundry's launch, so nothing is planned here that day.
 
@@ -60,10 +66,10 @@ From nothing to the spec's four tables:
   - The main session stays on `sonnet`, and each prompt's first line says when Paul should switch with `/model fable` for a review step.
   - The `verifier` and `architect` subagents carried `model: fable` in their frontmatter, so they ran on Fable whenever the Sonnet session called them. Since 10 Nov 2026 they carry `model: inherit` and run on the session's model. `AGENTS.md` tells the session to call `verifier` before every PR, and `architect` after the same test fails twice.
 
-  Fable has its own weekly allowance on Paul's Max plan (separate from the main limit; usage credits off), so splitting the work spreads it across two limits. The constraint block's "Target Model" line names the coding model (Opus 5.5 since 10 Nov 2026), and its rules apply to every model.
+  Fable has its own weekly allowance on Paul's Max plan (separate from the main limit; usage credits off), so splitting the work spreads it across two limits. The coding model is Opus 5.6 (since 21 Dec 2026). CLAUDE.md's rules apply to every model.
 - **First-pass PR review:** brought forward from M6 by Paul's decision on 9 Oct. PR #15 (`fix/pr-reviewer`) adds a reviewer on Opus 5.5 that applies REVIEW.md to every non-draft pull request from this repository. The verifier (session model) still runs before each PR. Whether the reviewer gets its secret, and its spend, is Paul's decision, made with his other agent settings.
-- **From 10 Nov 2026 (Paul's rule):** Opus 5.5 for coding and everything else, and as the Claude Code default model, because subagents inherit it. Fable 5.2 only for planning, big architecture or hard-bug calls, and only when Paul asks. A one-evening Fable coding trial on 9 Nov used 46% of the Fable meter. The app's runtime model does not change without a test in this repo.
-- **App runtime:** Claude Sonnet 5.5 for the agent ($2 / $10 per M tokens); Voyage `voyage-4` for embeddings.
+- **From 10 Nov 2026 (Paul's rule; Opus 5.6 since 21 Dec 2026, Opus 5.5 before that):** Opus 5.6 for coding and everything else, and as the Claude Code default model, because subagents inherit it. Fable 5.2 only for planning, big architecture or hard-bug calls, and only when Paul asks. A one-evening Fable coding trial on 9 Nov used 46% of the Fable meter. The app's runtime model does not change without a test in this repo.
+- **App runtime:** Claude Sonnet 5.6 (5.5 until Dec 2026) for the agent ($2 / $10 per M tokens), chosen after [a comparison on the 46 eval questions](../../docs/spikes/sonnet-5-6-comparison-2026-12-22.md); Voyage `voyage-4` for embeddings.
 
 ## Proof
 - **M1:**
@@ -82,16 +88,16 @@ From nothing to the spec's four tables:
 - **M3:**
   - Citation-check tests pass on valid citations across two rounds (a global index), and fail on an out-of-range index, an altered sentence, and a chunk from outside the run. Every failure shows as unchecked.
   - Loop tests cover `refusal`, `max_tokens` and the forced final call with `tool_choice: none`.
-  - Limit tests: the 16th question in an hour gets a 429 with its reset time, and a question after the daily budget is spent is refused.
+  - Limit tests: the 16th question in an hour gets a 429 with its reset time, and a question after the daily budget is spent makes no model call (it was refused until 2026-12-24; since then it gets excerpts, spec feature 10).
   - On the Sandbox preview, each of the four example questions gives at least one checked citation and none unchecked, and the steps stream live.
   - A small PDF upload is answerable, and the cleanup job removes it.
 - **First cut:** Paul's walk-through on the preview with the real corpus. Measured cost and latency per question replace the spec's estimates.
 - **Fix PR:**
-  - Tests show the budget reservation (one of ten simultaneous questions starts with $0.85 spent, and the window holds exactly the actual cost after every kind of run), the upload cap and the per-batch debit, the cross-site guard on each write route, and one log line per run.
+  - Tests show the budget reservation (one of ten simultaneous questions starts with $0.85 spent, or $0.70 since the hold became $0.25 on 2026-12-24, and the window holds exactly the actual cost after every kind of run), the upload cap and the per-batch debit, the cross-site guard on each write route, and one log line per run.
   - On the preview, `/api/health` reports Sandbox, a foreign `Origin` and `Sec-Fetch-Site: cross-site` get 403, a 500 KB text upload gets a 413, and the Mojaloop example shows rendered Markdown, labelled scores, the status line and a checked citation with no console error or 404.
 - **Polish PR:**
   - Tests show the answer header and markers for checked, unchecked and absent citations, a declined answer with no badge, and no `<sup>` text left on any Mojaloop line.
-  - On the preview, an answer that cites nothing shows "no citations" in a neutral badge with no red box.
+  - On the preview, an answer that follows a search and cites nothing shows "no citations" in a neutral badge with no red box.
   - After the merge, runs labelled Scheduled appear on the cleanup workflow page.
 - **M4:**
   - The job summary shows hit@1, hit@3, hit@5 and MRR.
@@ -106,13 +112,53 @@ From nothing to the spec's four tables:
   - On the production URL itself, before production is called live: `/api/health` shows production's database, one example question gives checked citations and none unchecked, an upload can be asked about and then deleted, and one Vercel cron cleanup run appears in the production logs.
 - **M6:**
   - The README renders on GitHub.
-  - Tests show a visitor who leaves after the first tool round causing no second model call, with the first call's cost in the window and `abandoned` in the log line (in tests; on Vercel the run is never told, see spec.md:132); a `tool_use` stop with no tool block ending in the explicit error; a heading, a table with a citation in a cell, and indented list items rendered as the spec says; the Excerpts column's messages; and the page's sections in the stacked order.
+  - Tests show a visitor who leaves after the first tool round causing no second model call, with the first call's cost in the window and `abandoned` in the log line (in tests; on Vercel the run is never told, see spec.md feature 10, Server log); a `tool_use` stop with no tool block ending in the explicit error; a heading, a table with a citation in a cell, and indented list items rendered as the spec says; the Excerpts column's messages; and the page's sections in the stacked order.
   - The test suite passes while `npm run build` runs alongside it (`hookTimeout` 30 s).
   - On the `m6-readme` preview at 390 px, the sections stack in that order and nothing scrolls sideways except a wide table.
   - The PSD2 licence names EUR-Lex's legal notice, and the README quotes its acknowledgement.
-  - In the final walk-through, a question left after its first step shows `"status":"abandoned"` in the production logs (replaced 2 Nov 2026: not reported on Vercel; see spec.md:132).
+  - In the final walk-through, a question left after its first step shows `"status":"abandoned"` in the production logs (replaced 2 Nov 2026: not reported on Vercel; see spec.md feature 10, Server log).
   - Lighthouse scores at least 90 for performance and accessibility on production.
   - The 5-minute demo has been rehearsed once end to end.
+- **No-search flag PR:**
+  - Tests show that an answer with no search behind it is never green or neutral, and that a document list, a refused search or neighbours alone don't count as a search.
+  - With a stubbed model at 1280 px and 390 px, an answer given without a search shows the amber badge and the line under it, and a searched one shows neither.
+- **Snippet PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
+  - Tests show a cited sentence opening with "This", "It", "However", "these", "For example", bold Markdown, a link, or a `-`, `+`, `1.` or `a)` list marker getting the sentence before it greyed and outside the highlight; no lead-in for a sentence that opens on its own, for "Items", "Thistle", "IT", "THIS", "So-called" or "And/or", at the start of the chunk, or when the sentence before is cited; one `…` for each left-out run; the greyed lead-in and the toggle when the lead-in is the only uncited sentence; the shortened text carrying the class that hides it while the whole passage is open (the hiding itself checked in Playwright at 1280 and 390 px); and the whole chunk with no toggle when every block or none is cited.
+  - `lib/agent/citations.ts` and its tests are unchanged.
+- **Citation regression PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
+  - `lib/agent/citation-regression.test.ts` ingests the fixture's corpus documents into PGlite with the fake embedder and makes no API calls.
+  - Runs with no plant pass every citation, their excerpts show only stored chunk text, and each stored cited sentence still appears, in order, in the recorded `cited_text` (so a change in sentence splitting fails).
+  - Planted runs fail with the recorded reason: a block range past the end or reversed or empty (`blocks`), a result the run never sent (`index`), a document outside the scope (`scope`), and a changed number in the block Claude saw (`text`).
+  - A changed `INGEST_VERSION` fails a named test until the fixture is recorded again.
+- **Prompt grounding PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
+  - Tests show every expected passage in `evals/prompt-checks.json` exists in the corpus, and the comparison output naming the source, or the failure, of each citation beside its text.
+  - One paid `npm run compare:models -- --prompt-checks` run, read by hand on both models: neither outside-advice answer supplies outside advice, the cryptographic-binding answer opens with Article 97(2) and doesn't contradict itself, and the three controls stay correct.
+- **Removed documents PR:**
+  - Tests show a corpus document that left the manifest reported and kept without `--prune`, and with it deleted with its passages and gone from keyword search, an upload with the same filename kept, and only the new text left after a document changes in place.
+  - Tests show a pruning run stopping with nothing changed when the document's file is still committed, when it would remove more documents than the manifest keeps, and on an empty manifest, and removing nothing when an ingest fails.
+  - A test shows the evals stopping on a corpus document that is not in the manifest.
+  - `npm run smoke:sql` passes against a throwaway Postgres with pgvector. It runs on no live database before the merge.
+- **Agent result notes PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` pass locally and in CI.
+  - Tests show the model told of a keyword fallback in the result titles and in an empty result, no text added after the tool results, and unchanged titles when the query was embedded.
+  - Tests show an `end_turn` with no answer text ending in an error that keeps the retrieved passages, also after the spending stop.
+- **Version questions PR:**
+  - A test shows every expected page or line range of the three version questions carrying the date of the change, and both limits for the two safe-harbor questions.
+  - The hand-check fixture holds a corpus quote for each, unchecked.
+  - The evals workflow passes with `evals/threshold.json` unchanged.
+- **Citation e2e PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
+  - `e2e/citation.spec.ts` asks one question of the built app with a stubbed model, on a throwaway Postgres, and makes no paid call.
+  - It opens each citation's excerpt and its "Open source" link, and finds the cited sentence on the page the link names, in the committed PDF of the document the link names.
+  - It fails when the link names no page or another page.
+- **Earlier answers PR:**
+  - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e` pass locally and in CI.
+  - Component tests show each earlier question with its own answer, badge, steps and excerpts, unique ids, no live region, and an excerpts-only answer that keeps its notice and passages.
+  - `e2e/citation.spec.ts` asks two questions: the second request carries only the second question, the first answer stays with working markers, and no id is used twice.
+  - At 1280 and 390 px, from the second answer on, the question box is at the top of the window after each new question, also after a refused one, and nothing scrolls sideways.
 
 ## Risks
 1. **M3 slips past Thursday morning:** the walk-through and the application move to Thursday afternoon; the planning session flags it as soon as it's clear.
@@ -144,8 +190,8 @@ From nothing to the spec's four tables:
 - **Accepting broken feature previews until merge (b.11):** a feature preview that fails against the old schema can't be reviewed. Additive migrations applied at preview build time keep every preview working.
 - **Vercel auto-deploying production on merge (b.12):** new code could reach the old schema while the migration waits for approval. The pipeline migrates first, then deploys.
 - **Building production in GitHub (`vercel build`, then `vercel deploy --prebuilt --prod`):** Vercel Secret values are write-only, so `vercel pull` writes "[SENSITIVE]" in their place, and a build in GitHub could neither check nor use production's secrets without copying them into GitHub too. After approval and migration, the pipeline has Vercel build the commit instead (Paul, 13 Oct).
-- **Forced `tool_choice` (`any` or `tool`) for the final round (b.5):** it returns a 400 on Sonnet 5.5. `none` forces the answer instead.
-- **Adaptive thinking with `display: "updates"` (b.5):** it needs a beta header. `between_tools` is generally available on Sonnet 5.5 and gives the same progress updates without up-front thinking.
+- **Forced `tool_choice` (`any` or `tool`) for the final round (b.5):** it returns a 400 on Sonnet 5.5 and 5.6. `none` forces the answer instead.
+- **Adaptive thinking with `display: "updates"` (b.5):** it needs a beta header. `between_tools` is generally available on Sonnet 5.5 and gives the same progress updates without up-front thinking. Reversed in December 2026: Sonnet 5.6 rejects `between_tools`, so the app now sends adaptive thinking with that header.
 - **Storing sentence blocks (b.2):** the splitter is deterministic, so recomputing the blocks from the stored chunk keeps the schema minimal and the check honest.
 - **`chunks.tokens` (d):** nothing reads it once Voyage's `usage` feeds the ingest report.
 
@@ -162,14 +208,14 @@ From nothing to the spec's four tables:
   - `npm run ingest:corpus`
   - `npm run eval`
 - **Before reporting done:** run lint, typecheck, test and build, and paste the output. Fix the code, not the test.
-- **Branches:** work on `m<N>-<slug>` or `fix/<slug>`, branched from `sandbox`. Push only with `git push -u origin <that branch>`, and open PRs into `sandbox`. Never push to `sandbox`, `qa` or `master`; never deploy. Promotion PRs are Paul's. Since 2026-11-22 an agent may merge a PR into `sandbox` with a merge commit once Paul confirms that PR by number in words.
+- **Branches:** work on `m<N>-<slug>` or `fix/<slug>`, branched from `sandbox`. Push only with `git push -u origin <that branch>`, and open PRs into `sandbox`. Never push to `sandbox`, `qa` or `master`; never deploy. Since 2026-11-22 an agent may merge a PR into `sandbox` with a merge commit once Paul confirms that PR by number in words; since 2026-12-01 the same holds for PRs into `qa` and `master`, through `gh api` or the GitHub MCP merge tool. Since 2026-12-02 a PR into `sandbox` needs no per-PR confirmation once the Claude review and the verifier have run, their fixes are pushed and every check is green, unless it changes `evals/threshold.json`.
 - **Migrations:** each change gets a new file, additive and safe for the code already deployed. Never edit an applied migration.
 - **SQL:** goes through `Db` only, with `$n` parameters.
 - **Secrets:** never read `.env`, `.env.local` or `.env.*.local`. `.env.local` holds Sandbox credentials only; QA and production credentials never come to this machine.
 - **Citations:**
   - Never display a file or page taken from model text.
   - Check citations block by block, never `cited_text` as one string.
-  - Never send forced `tool_choice` to Sonnet 5.5, and keep effort at `high` or below with `between_tools`.
+  - Never send forced `tool_choice` to Sonnet 5.6 or 5.5, and keep each model's settings in `requestSettings`.
 - **Subagents:** call `verifier` before opening any PR and paste its report in the PR. Call `architect` when the same test fails two cycles running.
 - When reviewing a pull request, apply `REVIEW.md`.
 - **Known agent mistakes:**
@@ -181,7 +227,7 @@ From nothing to the spec's four tables:
 
 `AGENTS.md` also keeps the `nextjs-agent-rules` block that `next dev` writes and re-adds: a pointer to the version-matched Next.js docs in `node_modules/next/dist/docs/`.
 
-**`CLAUDE.md`:** `@AGENTS.md`, followed by the constraint block below, verbatim.
+**`CLAUDE.md`:** `@AGENTS.md`, followed by Paul's code-and-reply rules. Until 17 Nov 2026 this was the constraint block below, verbatim. The 17 Nov trim (#63) restated it in plain sentences and dropped the Target Model line and the .NET, ES module and JSX lines; CLAUDE.md is now the source.
 
 **`REVIEW.md`:**
 ```markdown
@@ -216,11 +262,12 @@ Skip generated files and anything lint or CI already enforces.
   - `git push -u origin m*`, `git push -u origin fix/*`;
   - `npm run *`, `npm test`, `npx vitest *`.
 - **Ask:** `mcp__github__merge_pull_request` (2026-11-22; it was a deny rule from #64).
+- `gh api` merges have no rule here; `production-gate.mjs` turns the one allowed shape into a permission prompt (2026-12-01).
 - **Hooks:** a PostToolUse hook on `Edit|Write|MultiEdit` runs `no-placeholders.mjs`; a PreToolUse hook on `Bash|PowerShell` runs `production-gate.mjs`; a PreToolUse hook on `mcp__.*` runs `mcp-gate.mjs`.
 
 **`.claude/hooks/mcp-gate.mjs`** (#64, revised 2026-11-22):
 - blocks auto-merge, Vercel deploy, promote, rollback, alias and rolling-release tools, and GitHub file writes with no branch or a guarded branch;
-- lets `merge_pull_request` through to a permission prompt only for `privlin-lgtm/cited-rag-agent`, `merge_method: "merge"`, and an open, non-draft, non-fork PR whose base is `sandbox`, read with `gh api`; `expectedHeadSha` must equal the PR's head, so GitHub refuses the merge if the head moves, and the prompt names the PR title and pinned head. Any failure in the check, including `gh` failing or answering nothing, blocks; another MCP server's `merge_pull_request` is blocked. Tests: `scripts/mcp-gate.test.ts`.
+- lets `merge_pull_request` through to a permission prompt only for `privlin-lgtm/cited-rag-agent`, `merge_method: "merge"`, and an open, non-draft, non-fork PR, read with `gh api` (any base since 2026-12-01; `sandbox` only before); `expectedHeadSha` must equal the PR's head, so GitHub refuses the merge if the head moves, and the prompt names the PR title and pinned head. Any failure in the check, including `gh` failing or answering nothing, blocks; another MCP server's `merge_pull_request` is blocked. The PR check is shared with `production-gate.mjs` in `merge-check.mjs`. Tests: `scripts/mcp-gate.test.ts`.
 
 **`.claude/hooks/no-placeholders.mjs`:** as in the vibe-coding-mvp-workflow skill (Phase 3a step 4).
 - It checks only the added text of `.ts`, `.tsx`, `.js`, `.mjs` and `.sql` files.
@@ -228,7 +275,8 @@ Skip generated files and anything lint or CI already enforces.
 
 **`.claude/hooks/production-gate.mjs`:** as in the skill, with quoted text ignored, extended to:
 - block `git push` to `master`, `main`, `sandbox` or `qa`, whether named explicitly or as a bare push or `HEAD` push while on one of those branches;
-- block `gh pr merge`;
+- block `gh pr merge`, auto-merge, GraphQL merges and branch merges;
+- turn `gh api -X PUT repos/privlin-lgtm/cited-rag-agent/pulls/<n>/merge -f merge_method=merge -f sha=<40-hex head>`, as a command of its own, into the same permission prompt and PR check as `mcp-gate`, and block any other `gh api` call to a PR's merge endpoint (2026-12-01). Tests: `scripts/production-gate.test.ts`;
 - block `vercel` with `--prod`, `promote`, `rollback` or `alias`;
 - block any command that sets `VERCEL_ENV=production`.
 
@@ -253,14 +301,14 @@ The message tells the agent to push a named branch and open a PR.
 - **`.gitattributes`:** `* text=auto eol=lf`.
 - **`.gitignore`:** `node_modules/`, `.next/`, `.env`, `.env*.local`, `.claude/worktrees/`, `.claude/settings.local.json`, `coverage/`, `next-env.d.ts`, `*.tsbuildinfo` (generated by `next build` and incremental `tsc`).
 - **`.worktreeinclude`:** `.env.local`.
-- **`.env.example`:** key names, with safe defaults `ANTHROPIC_MODEL=claude-sonnet-5-5`, `DAILY_ANTHROPIC_BUDGET_USD=1.00` and `APP_ENV=local`; every other value blank.
+- **`.env.example`:** key names, with safe defaults `ANTHROPIC_MODEL=claude-sonnet-5-6`, `DAILY_ANTHROPIC_BUDGET_USD=1.00` and `APP_ENV=local`; every other value blank.
 - **`lib/env.ts`:** validates eight runtime variables (`DATABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `DAILY_ANTHROPIC_BUDGET_USD`, `IP_HASH_SECRET`, `CRON_SECRET`, `APP_ENV`). `MIGRATION_DATABASE_URL` is read only by `scripts/migrate.ts`, never by the app. A blank value fails validation; blank is not unset.
 - **`vercel.json`:** `regions: ["fra1"]` and `git.deploymentEnabled.master: false`. The second takes effect only once M5 promotes it to `master`, so production deploys come from the pipeline from the start.
 - **`ci.yml`:** on every PR and on pushes to `sandbox`, `qa` and `master`, runs `npm ci`, lint, typecheck, test and build. It runs on Node 24, which Vercel uses too.
 - **`dependabot.yml`:** weekly npm updates, with the two PGlite packages in one group and TypeScript major versions ignored, and weekly GitHub Actions updates.
 - **Home page in M1:** the app name, a one-line description, the environment badge, and links to the intent, spec and plan on GitHub.
 
-## CLAUDE.md constraint block (verbatim, from the planning brief)
+## CLAUDE.md constraint block (from the planning brief; replaced in CLAUDE.md on 17 Nov 2026, kept for history)
 ```
 [CRITICAL DESIGN & LANGUAGE CONSTRAINTS]
 Target Model: Opus 5.5

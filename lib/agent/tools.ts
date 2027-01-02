@@ -32,7 +32,7 @@ export const inputs = {
 export type ToolName = keyof typeof inputs;
 
 const descriptions: Record<ToolName, string> = {
-  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best passages with their file and location.',
+  search_documents: 'Semantic search over the documents in scope. Use it for questions in plain language. Returns the best passages with their file and location. A result title that ends in "keyword match" means semantic search was unavailable and words were matched instead, so passages that use other words can be missing: before you conclude that the documents do not cover the question, try keyword_search with terms the documents would use.',
   keyword_search: 'Exact-term search over the documents in scope, for section numbers, defined terms and phrases. All plain terms must appear, so send one to three exact terms or a quoted phrase, and write OR between alternatives.',
   read_neighbours: 'Read the passages just before and after a passage, when a search result is cut off. Pass the chunk id from the result source.',
   list_documents: 'List the documents in scope with their ids, titles and sizes.',
@@ -59,20 +59,20 @@ export type ToolRun = {
 
 const text = (value: string): TextBlockParam => ({ type: 'text', text: value });
 
-const failed = (input: unknown, message: string): ToolRun => ({ content: [text(message)], entries: [], hits: [], input, isError: true, error: message });
+export const failed = (input: unknown, message: string): ToolRun => ({ content: [text(message)], entries: [], hits: [], input, isError: true, error: message });
 
-const asRun = (input: unknown, found: (Omit<Hit, 'score'> & { score: number | null })[], extra: Partial<ToolRun> = {}): ToolRun => {
+export const asRun = (input: unknown, found: (Omit<Hit, 'score'> & { score: number | null })[], extra: Partial<ToolRun> = {}): ToolRun => {
   const usable = found.map((hit) => ({ hit, blocks: splitSentences(hit.content) })).filter(({ blocks }) => blocks.length);
   return {
     content: usable.length
       ? usable.map(({ hit, blocks }) => ({
           type: 'search_result' as const,
           source: `chunk:${hit.id}`,
-          title: `${hit.filename} · ${hit.locator}`,
+          title: `${hit.filename} · ${hit.locator}${extra.fallback ? ' · keyword match' : ''}`,
           content: blocks.map(text),
           citations: { enabled: true },
         }))
-      : [text('No matching passages.')],
+      : [text(extra.fallback ? 'No matching passages. Semantic search was unavailable, so only passages that share words with the query could be found.' : 'No matching passages.')],
     entries: usable.map(({ hit, blocks }) => ({ chunkId: hit.id, documentId: hit.documentId, file: hit.filename, locator: hit.locator, score: hit.score, blocks })),
     hits: usable.map(({ hit }) => ({ file: hit.filename, locator: hit.locator, score: hit.score })),
     input,
@@ -84,7 +84,7 @@ const asRun = (input: unknown, found: (Omit<Hit, 'score'> & { score: number | nu
 const effectiveIds = (requested: string[] | undefined, scope: ReadonlySet<string>) => (requested?.length ? requested.filter((id) => scope.has(id)) : [...scope]);
 const NOT_IN_SCOPE = 'None of the requested document_ids are in scope. Call list_documents to see the ids you can use.';
 
-const orQuery = (query: string) => (query.match(/[\p{L}\p{N}][\p{L}\p{N}.§-]{2,}/gu) ?? []).join(' or ');
+export const orQuery = (query: string) => (query.match(/[\p{L}\p{N}][\p{L}\p{N}.§-]{2,}/gu) ?? []).join(' or ');
 
 export const runTool = async ({ db, embed, scope }: ToolContext, name: string, rawInput: unknown): Promise<ToolRun> => {
   if (!(name in inputs)) return failed(rawInput, `Unknown tool "${name}". Use search_documents, keyword_search, read_neighbours or list_documents.`);

@@ -10,7 +10,7 @@ const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 const words = (text: string) => text.split(/\s+/).filter(Boolean);
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-const sentences = (text: string) => {
+export const rawSentences = (text: string) => {
   const out: string[] = [];
   let current = '';
   for (const { segment } of segmenter.segment(text)) {
@@ -19,8 +19,10 @@ const sentences = (text: string) => {
       current = segment;
     } else current += segment;
   }
-  return [...out, current].map(collapse).filter(Boolean);
+  return [...out, current];
 };
+
+const sentences = (text: string) => rawSentences(text).map(collapse).filter(Boolean);
 
 const shorten = (block: string) =>
   words(block).length <= MAX_WORDS

@@ -5,6 +5,10 @@ node_modules/
 .claude/worktrees/
 .claude/settings.local.json
 coverage/
+test-results/
 next-env.d.ts
 *.tsbuildinfo
 .claude-review-context.md
+evals/traces/
+evals/answers/
+.ingest-diff-*/

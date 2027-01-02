@@ -19,11 +19,19 @@ updates:
         patterns:
           - "next"
           - "eslint-config-next"
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/postcss"
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "@electric-sql/pglite"
+        versions: [">=0.6.0"]
+      - dependency-name: "@electric-sql/pglite-pgvector"
+        versions: [">=0.1.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
