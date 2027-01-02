@@ -355,4 +355,8 @@ describe('uncitedEnds', () => {
     const segments: [string, boolean?][] = [['| Rule | Limit |\n|---|---|\n'], ['| Reg E | 60 days |', true], [`\n| PSD2 | 13 months |${after}`]];
     expect(uncited(segments)[0]).toMatch(/13 months \|$/);
   });
+
+  it('marks a single table row without a header when a rule follows it', () => {
+    expect(flagged('| PSD2 | 13 months |\n---')).toBe(1);
+  });
 });
